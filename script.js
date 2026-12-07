@@ -99,6 +99,22 @@ class FloorHazard {
   }
 }
 
+class FloatingText {
+  constructor(x, y, text, color) {
+    this.x = x;
+    this.y = y;
+    this.text = text;
+    this.color = color;
+    this.lifetime = 1.15;
+    this.timer = this.lifetime;
+  }
+
+  update(dt) {
+    this.y -= 30 * dt;
+    this.timer = Math.max(0, this.timer - dt);
+  }
+}
+
 class PatrolDrone {
   constructor(id, waypoints, travelTime) {
     this.id = id;
@@ -232,6 +248,7 @@ let messageTimer = 0;
 let noiseTimer = 0;
 let alarmMeter = 0;
 const noisePings = [];
+const floatingTexts = [];
 let extractionProgress = 0;
 let finalScore = 0;
 let endReason = "";
@@ -279,8 +296,25 @@ function renderFrame() {
   drawDrones();
   drawNodePrompts();
   drawPlayer();
+  drawFloatingTexts();
   drawHud();
   drawStateOverlay();
+}
+
+function drawFloatingTexts() {
+  for (const popup of floatingTexts) {
+    ctx.save();
+    ctx.globalAlpha = popup.timer / popup.lifetime;
+    ctx.fillStyle = popup.color;
+    ctx.font = "500 12px 'DM Mono', monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(popup.text, popup.x, popup.y);
+    ctx.restore();
+  }
+}
+
+function spawnFloatingText(x, y, text, color) {
+  floatingTexts.push(new FloatingText(x, y, text, color));
 }
 
 function drawExtraction() {
@@ -584,6 +618,7 @@ function startNewRun() {
   messageTimer = 0;
   alarmMeter = 0;
   noisePings.length = 0;
+  floatingTexts.length = 0;
   extractionProgress = 0;
   finalScore = 0;
   endReason = "";
@@ -647,6 +682,10 @@ function update(dt) {
     noisePings[index].timer -= dt;
     if (noisePings[index].timer <= 0) noisePings.splice(index, 1);
   }
+  for (let index = floatingTexts.length - 1; index >= 0; index--) {
+    floatingTexts[index].update(dt);
+    if (floatingTexts[index].timer === 0) floatingTexts.splice(index, 1);
+  }
   messageTimer = Math.max(0, messageTimer - dt);
   updateNodeCooldowns(dt);
   if (player.oxygen <= 0 || player.health <= 0) {
@@ -677,6 +716,7 @@ function damagePlayer(amount, reason) {
   player.invulnerabilityTimer = 0.65;
   message = `${reason} // -${amount} HP`;
   messageTimer = 1.8;
+  spawnFloatingText(player.x, player.y - 20, `-${amount} HP`, "#ff7362");
   if (player.health === 0) finishRun(gameState.GAME_OVER, "HEALTH DEPLETED");
   return true;
 }
@@ -863,6 +903,8 @@ function resolveSearch(node) {
   }
   message = `${node.id}  //  ${result.label}`;
   messageTimer = 2.5;
+  const popupColor = ["radiation", "stun", "noise"].includes(result.kind) ? "#ec806e" : "#e5bd70";
+  spawnFloatingText(node.x, node.y - 20, result.label, popupColor);
   return result;
 }
 
