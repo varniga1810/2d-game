@@ -15,6 +15,14 @@ const gameState = {
 };
 let state = gameState.START_SCREEN;
 const keys = new Set();
+const walls = [
+  { x: 122, y: 145, width: 154, height: 34 },
+  { x: 415, y: 150, width: 42, height: 128 },
+  { x: 688, y: 136, width: 154, height: 36 },
+  { x: 205, y: 360, width: 46, height: 146 },
+  { x: 426, y: 405, width: 154, height: 34 },
+  { x: 712, y: 350, width: 46, height: 148 }
+];
 const player = {
   x: WIDTH / 2,
   y: HEIGHT / 2,
@@ -44,8 +52,34 @@ window.addEventListener("keyup", (event) => {
 function renderFrame() {
   ctx.fillStyle = "#0a1921";
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  drawArena();
   drawPlayer();
   drawStateOverlay();
+}
+
+function drawArena() {
+  ctx.strokeStyle = "rgba(98, 147, 145, .075)";
+  ctx.lineWidth = 1;
+  for (let x = 32; x < WIDTH; x += 32) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, HEIGHT);
+    ctx.stroke();
+  }
+  for (let y = 32; y < HEIGHT; y += 32) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(WIDTH, y);
+    ctx.stroke();
+  }
+  for (const wall of walls) {
+    ctx.fillStyle = "#152b33";
+    ctx.fillRect(wall.x, wall.y, wall.width, wall.height);
+    ctx.strokeStyle = "#31515a";
+    ctx.strokeRect(wall.x + .5, wall.y + .5, wall.width - 1, wall.height - 1);
+    ctx.fillStyle = "rgba(113, 155, 150, .16)";
+    ctx.fillRect(wall.x + 7, wall.y + 7, Math.min(20, wall.width - 14), 2);
+  }
 }
 
 function drawPlayer() {
@@ -119,8 +153,39 @@ function updatePlayer(dt) {
     player.vx = (player.vx / speed) * player.maxSpeed;
     player.vy = (player.vy / speed) * player.maxSpeed;
   }
-  player.x = Math.max(player.width / 2, Math.min(WIDTH - player.width / 2, player.x + player.vx * dt));
-  player.y = Math.max(player.height / 2, Math.min(HEIGHT - player.height / 2, player.y + player.vy * dt));
+  player.x += player.vx * dt;
+  resolvePlayerCollision("x");
+  player.y += player.vy * dt;
+  resolvePlayerCollision("y");
+}
+
+function resolvePlayerCollision(axis) {
+  const halfWidth = player.width / 2;
+  const halfHeight = player.height / 2;
+  player.x = Math.max(halfWidth, Math.min(WIDTH - halfWidth, player.x));
+  player.y = Math.max(halfHeight, Math.min(HEIGHT - halfHeight, player.y));
+  const playerBox = {
+    left: player.x - halfWidth,
+    right: player.x + halfWidth,
+    top: player.y - halfHeight,
+    bottom: player.y + halfHeight
+  };
+  for (const wall of walls) {
+    const intersects = playerBox.right > wall.x && playerBox.left < wall.x + wall.width
+      && playerBox.bottom > wall.y && playerBox.top < wall.y + wall.height;
+    if (!intersects) continue;
+    if (axis === "x") {
+      player.x = player.vx > 0 ? wall.x - halfWidth : wall.x + wall.width + halfWidth;
+      player.vx = 0;
+    } else {
+      player.y = player.vy > 0 ? wall.y - halfHeight : wall.y + wall.height + halfHeight;
+      player.vy = 0;
+    }
+    playerBox.left = player.x - halfWidth;
+    playerBox.right = player.x + halfWidth;
+    playerBox.top = player.y - halfHeight;
+    playerBox.bottom = player.y + halfHeight;
+  }
 }
 
 requestAnimationFrame(gameLoop);
