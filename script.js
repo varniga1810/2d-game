@@ -15,6 +15,17 @@ const gameState = {
 };
 let state = gameState.START_SCREEN;
 const keys = new Set();
+const player = {
+  x: WIDTH / 2,
+  y: HEIGHT / 2,
+  width: 32,
+  height: 32,
+  vx: 0,
+  vy: 0,
+  acceleration: 900,
+  maxSpeed: 220,
+  friction: 7
+};
 
 window.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
@@ -33,7 +44,26 @@ window.addEventListener("keyup", (event) => {
 function renderFrame() {
   ctx.fillStyle = "#0a1921";
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  drawPlayer();
   drawStateOverlay();
+}
+
+function drawPlayer() {
+  ctx.save();
+  ctx.translate(player.x, player.y);
+  ctx.fillStyle = "rgba(0, 0, 0, .35)";
+  ctx.beginPath();
+  ctx.ellipse(0, 13, 14, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#223f49";
+  ctx.fillRect(-player.width / 2, -player.height / 2, player.width, player.height);
+  ctx.fillStyle = "#81dbb0";
+  ctx.fillRect(-9, -11, 18, 12);
+  ctx.fillStyle = "#d9eee2";
+  ctx.fillRect(-5, -8, 10, 5);
+  ctx.fillStyle = "#efb968";
+  ctx.fillRect(-9, 6, 18, 3);
+  ctx.restore();
 }
 
 function drawStateOverlay() {
@@ -66,6 +96,31 @@ function gameLoop(timestamp) {
   requestAnimationFrame(gameLoop);
 }
 
-function update() {}
+function update(dt) {
+  if (state !== gameState.PLAYING) return;
+  updatePlayer(dt);
+}
+
+function updatePlayer(dt) {
+  const horizontal = Number(keys.has("d") || keys.has("arrowright")) - Number(keys.has("a") || keys.has("arrowleft"));
+  const vertical = Number(keys.has("s") || keys.has("arrowdown")) - Number(keys.has("w") || keys.has("arrowup"));
+  const inputLength = Math.hypot(horizontal, vertical);
+  if (inputLength > 0) {
+    player.vx += (horizontal / inputLength) * player.acceleration * dt;
+    player.vy += (vertical / inputLength) * player.acceleration * dt;
+  } else {
+    const damping = Math.exp(-player.friction * dt);
+    player.vx *= damping;
+    player.vy *= damping;
+  }
+
+  const speed = Math.hypot(player.vx, player.vy);
+  if (speed > player.maxSpeed) {
+    player.vx = (player.vx / speed) * player.maxSpeed;
+    player.vy = (player.vy / speed) * player.maxSpeed;
+  }
+  player.x = Math.max(player.width / 2, Math.min(WIDTH - player.width / 2, player.x + player.vx * dt));
+  player.y = Math.max(player.height / 2, Math.min(HEIGHT - player.height / 2, player.y + player.vy * dt));
+}
 
 requestAnimationFrame(gameLoop);
