@@ -71,6 +71,40 @@ class SearchNode {
   }
 }
 
+class PatrolDrone {
+  constructor(id, waypoints, travelTime) {
+    this.id = id;
+    this.waypoints = waypoints;
+    this.travelTime = travelTime;
+    this.fromIndex = 0;
+    this.toIndex = 1;
+    this.progress = 0;
+    this.x = waypoints[0].x;
+    this.y = waypoints[0].y;
+    this.angle = 0;
+  }
+
+  update(dt) {
+    this.progress += dt / this.travelTime;
+    if (this.progress >= 1) {
+      this.fromIndex = this.toIndex;
+      this.toIndex = (this.toIndex + 1) % this.waypoints.length;
+      this.progress -= 1;
+    }
+    const from = this.waypoints[this.fromIndex];
+    const to = this.waypoints[this.toIndex];
+    this.x = from.x + (to.x - from.x) * this.progress;
+    this.y = from.y + (to.y - from.y) * this.progress;
+    this.angle = Math.atan2(to.y - from.y, to.x - from.x);
+  }
+}
+
+const drones = [
+  new PatrolDrone("S-01", [{ x: 295, y: 108 }, { x: 645, y: 108 }, { x: 645, y: 302 }, { x: 295, y: 302 }], 4.2),
+  new PatrolDrone("S-02", [{ x: 83, y: 260 }, { x: 360, y: 260 }, { x: 360, y: 548 }, { x: 83, y: 548 }], 4.8),
+  new PatrolDrone("S-03", [{ x: 604, y: 320 }, { x: 878, y: 320 }, { x: 878, y: 548 }, { x: 604, y: 548 }], 4.5)
+];
+
 const nodes = [
   new SearchNode(80, 90, "LOW", "A-01"),
   new SearchNode(352, 88, "LOW", "A-02"),
@@ -121,10 +155,34 @@ function renderFrame() {
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
   drawArena();
   drawNodes();
+  drawDrones();
   drawNodePrompts();
   drawPlayer();
   drawHud();
   drawStateOverlay();
+}
+
+function drawDrones() {
+  for (const drone of drones) {
+    ctx.save();
+    ctx.translate(drone.x, drone.y);
+    ctx.rotate(drone.angle);
+    ctx.fillStyle = "rgba(236, 128, 110, .18)";
+    ctx.beginPath();
+    ctx.arc(0, 0, 18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#263a42";
+    ctx.fillRect(-13, -9, 26, 18);
+    ctx.strokeStyle = "#ec806e";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(-13, -9, 26, 18);
+    ctx.fillStyle = "#ec806e";
+    ctx.fillRect(6, -3, 10, 6);
+    ctx.fillStyle = "#efc17d";
+    ctx.fillRect(-7, -13, 5, 3);
+    ctx.fillRect(-7, 10, 5, 3);
+    ctx.restore();
+  }
 }
 
 function drawHud() {
@@ -318,6 +376,7 @@ function update(dt) {
     return;
   }
   updatePlayer(dt);
+  for (const drone of drones) drone.update(dt);
   activeNode = findNearbyNode();
   updateSearchChannel(dt);
   if (nodes.every((node) => node.status === "DEPLETED")) state = gameState.VICTORY;
