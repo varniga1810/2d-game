@@ -121,6 +121,7 @@ let scrap = 0;
 let message = "";
 let messageTimer = 0;
 let noiseTimer = 0;
+let alarmMeter = 0;
 const player = {
   x: WIDTH / 2,
   y: HEIGHT / 2,
@@ -153,6 +154,7 @@ window.addEventListener("keyup", (event) => {
 function renderFrame() {
   ctx.fillStyle = "#0a1921";
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  drawDroneCones();
   drawArena();
   drawNodes();
   drawDrones();
@@ -160,6 +162,24 @@ function renderFrame() {
   drawPlayer();
   drawHud();
   drawStateOverlay();
+}
+
+function drawDroneCones() {
+  if (state !== gameState.PLAYING) return;
+  for (const drone of drones) {
+    const range = noiseTimer > 0 ? 250 : 190;
+    const halfAngle = 0.48;
+    const tint = drone.seeingPlayer ? "rgba(255, 91, 83, .20)" : "rgba(236, 128, 110, .105)";
+    ctx.fillStyle = tint;
+    ctx.beginPath();
+    ctx.moveTo(drone.x, drone.y);
+    ctx.arc(drone.x, drone.y, range, drone.angle - halfAngle, drone.angle + halfAngle);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = drone.seeingPlayer ? "rgba(255, 115, 98, .55)" : "rgba(236, 128, 110, .22)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
 }
 
 function drawDrones() {
@@ -171,7 +191,7 @@ function drawDrones() {
     ctx.beginPath();
     ctx.arc(0, 0, 18, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#263a42";
+    ctx.fillStyle = drone.seeingPlayer ? "#593334" : "#263a42";
     ctx.fillRect(-13, -9, 26, 18);
     ctx.strokeStyle = "#ec806e";
     ctx.lineWidth = 1.5;
@@ -205,7 +225,15 @@ function drawHud() {
   ctx.fillStyle = "#a9bfba";
   ctx.textAlign = "right";
   ctx.fillText(`CACHES ${nodes.filter((node) => node.status !== "READY").length}/${nodes.length}`, WIDTH - 24, 34);
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#a9bfba";
+  ctx.fillText("ALERT", 270, 34);
+  ctx.fillStyle = "rgba(236, 128, 110, .18)";
+  ctx.fillRect(316, 27, 154, 7);
+  ctx.fillStyle = alarmMeter > 65 ? "#ec806e" : "#e5bd70";
+  ctx.fillRect(316, 27, 154 * (alarmMeter / 100), 7);
   if (noiseTimer > 0) {
+    ctx.textAlign = "right";
     ctx.fillStyle = "#ec806e";
     ctx.fillText("SIGNAL TRACE // DRONES ALERTED", WIDTH - 24, 54);
   }
@@ -346,6 +374,7 @@ function startNewRun() {
   noiseTimer = 0;
   message = "";
   messageTimer = 0;
+  alarmMeter = 0;
   activeNode = null;
   searchTarget = null;
   searchProgress = 0;
@@ -377,9 +406,75 @@ function update(dt) {
   }
   updatePlayer(dt);
   for (const drone of drones) drone.update(dt);
+  updateDroneDetection(dt);
   activeNode = findNearbyNode();
   updateSearchChannel(dt);
   if (nodes.every((node) => node.status === "DEPLETED")) state = gameState.VICTORY;
+}
+
+function updateDroneDetection(dt) {
+  let detected = false;
+  for (const drone of drones) {
+    const range = noiseTimer > 0 ? 250 : 190;
+    const dx = player.x - drone.x;
+    const dy = player.y - drone.y;
+    const distance = Math.hypot(dx, dy);
+    const angleToPlayer = Math.atan2(dy, dx);
+    const angleDifference = Math.atan2(Math.sin(angleToPlayer - drone.angle), Math.cos(angleToPlayer - drone.angle));
+    drone.seeingPlayer = distance <= range
+      && Math.abs(angleDifference) <= 0.48
+      && hasLineOfSight(drone, player);
+    detected = detected || drone.seeingPlayer;
+  }
+
+  if (detected) {
+    alarmMeter = Math.min(100, alarmMeter + 45 * dt);
+    player.oxygen = Math.max(0, player.oxygen - 5 * dt);
+    if (alarmMeter >= 100) {
+      player.oxygen = Math.max(0, player.oxygen - 22);
+      alarmMeter = 35;
+      message = "DRONE TAG // -22 O2";
+      messageTimer = 2;
+    }
+  } else {
+    alarmMeter = Math.max(0, alarmMeter - 24 * dt);
+  }
+}
+
+function hasLineOfSight(from, to) {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  let minTime = 0;
+  let maxTime = 1;
+  for (const wall of walls) {
+    minTime = 0;
+    maxTime = 1;
+    const axes = [
+      { origin: from.x, delta: dx, min: wall.x, max: wall.x + wall.width },
+      { origin: from.y, delta: dy, min: wall.y, max: wall.y + wall.height }
+    ];
+    let intersects = true;
+    for (const axis of axes) {
+      if (Math.abs(axis.delta) < 1e-8) {
+        if (axis.origin < axis.min || axis.origin > axis.max) {
+          intersects = false;
+          break;
+        }
+        continue;
+      }
+      let entry = (axis.min - axis.origin) / axis.delta;
+      let exit = (axis.max - axis.origin) / axis.delta;
+      if (entry > exit) [entry, exit] = [exit, entry];
+      minTime = Math.max(minTime, entry);
+      maxTime = Math.min(maxTime, exit);
+      if (minTime > maxTime) {
+        intersects = false;
+        break;
+      }
+    }
+    if (intersects && maxTime > 0 && minTime < 1) return false;
+  }
+  return true;
 }
 
 function updateNodeCooldowns(dt) {
