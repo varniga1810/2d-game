@@ -28,6 +28,32 @@ const TIERS = {
   MEDIUM: { size: 33, color: "#e5bd70", searchTime: 2.8 },
   HIGH: { size: 43, color: "#ec806e", searchTime: 4 }
 };
+const LOOT_TABLES = {
+  LOW: [
+    { kind: "scrap", weight: 42, amount: 12, label: "+12 SCRAP" },
+    { kind: "oxygen", weight: 22, amount: 18, label: "+18 O2" },
+    { kind: "boost", weight: 12, amount: 7, label: "SPEED BOOST" },
+    { kind: "stun", weight: 10, amount: 1.5, label: "JAMMED // STUN" },
+    { kind: "noise", weight: 9, amount: 5, label: "NOISE PING" },
+    { kind: "radiation", weight: 5, amount: 14, label: "RADIATION // -14 O2" }
+  ],
+  MEDIUM: [
+    { kind: "scrap", weight: 34, amount: 22, label: "+22 SCRAP" },
+    { kind: "oxygen", weight: 20, amount: 24, label: "+24 O2" },
+    { kind: "boost", weight: 12, amount: 9, label: "SPEED BOOST" },
+    { kind: "stun", weight: 12, amount: 1.8, label: "JAMMED // STUN" },
+    { kind: "noise", weight: 12, amount: 6, label: "NOISE PING" },
+    { kind: "radiation", weight: 10, amount: 20, label: "RADIATION // -20 O2" }
+  ],
+  HIGH: [
+    { kind: "scrap", weight: 27, amount: 38, label: "+38 SCRAP" },
+    { kind: "oxygen", weight: 18, amount: 30, label: "+30 O2" },
+    { kind: "boost", weight: 10, amount: 12, label: "SPEED BOOST" },
+    { kind: "stun", weight: 15, amount: 2, label: "JAMMED // STUN" },
+    { kind: "noise", weight: 15, amount: 8, label: "NOISE PING" },
+    { kind: "radiation", weight: 15, amount: 28, label: "RADIATION // -28 O2" }
+  ]
+};
 
 class SearchNode {
   constructor(x, y, tier, id) {
@@ -57,6 +83,10 @@ const nodes = [
 let activeNode = null;
 let searchTarget = null;
 let searchProgress = 0;
+let scrap = 0;
+let message = "";
+let messageTimer = 0;
+let noiseTimer = 0;
 const player = {
   x: WIDTH / 2,
   y: HEIGHT / 2,
@@ -66,7 +96,10 @@ const player = {
   vy: 0,
   acceleration: 900,
   maxSpeed: 220,
-  friction: 7
+  friction: 7,
+  oxygen: 100,
+  speedBoostTimer: 0,
+  stunTimer: 0
 };
 
 window.addEventListener("keydown", (event) => {
@@ -90,7 +123,42 @@ function renderFrame() {
   drawNodes();
   drawNodePrompts();
   drawPlayer();
+  drawHud();
   drawStateOverlay();
+}
+
+function drawHud() {
+  if (state !== gameState.PLAYING) return;
+  ctx.fillStyle = "rgba(4, 13, 19, .78)";
+  ctx.fillRect(18, 18, 236, 58);
+  ctx.strokeStyle = "rgba(116, 161, 151, .35)";
+  ctx.strokeRect(18.5, 18.5, 235, 57);
+  ctx.font = "500 10px 'DM Mono', monospace";
+  ctx.fillStyle = "#a9bfba";
+  ctx.fillText("OXYGEN", 30, 39);
+  ctx.fillStyle = "#86e0b0";
+  ctx.fillText(`${Math.ceil(player.oxygen)}%`, 211, 39);
+  ctx.fillStyle = "rgba(134, 224, 176, .18)";
+  ctx.fillRect(30, 47, 204, 5);
+  ctx.fillStyle = player.oxygen < 30 ? "#ec806e" : "#86e0b0";
+  ctx.fillRect(30, 47, 204 * (player.oxygen / 100), 5);
+  ctx.fillStyle = "#e5bd70";
+  ctx.fillText(`SCRAP  ${scrap}`, 30, 67);
+  ctx.fillStyle = "#a9bfba";
+  ctx.textAlign = "right";
+  ctx.fillText(`CACHES ${nodes.filter((node) => node.status !== "READY").length}/${nodes.length}`, WIDTH - 24, 34);
+  if (noiseTimer > 0) {
+    ctx.fillStyle = "#ec806e";
+    ctx.fillText("SIGNAL TRACE // DRONES ALERTED", WIDTH - 24, 54);
+  }
+  ctx.textAlign = "left";
+  if (messageTimer > 0) {
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#e9f2ec";
+    ctx.font = "500 12px 'DM Mono', monospace";
+    ctx.fillText(message, WIDTH / 2, HEIGHT - 25);
+    ctx.textAlign = "left";
+  }
 }
 
 function drawNodes() {
@@ -209,6 +277,15 @@ function gameLoop(timestamp) {
 
 function update(dt) {
   if (state !== gameState.PLAYING) return;
+  player.oxygen = Math.max(0, player.oxygen - 0.35 * dt);
+  player.speedBoostTimer = Math.max(0, player.speedBoostTimer - dt);
+  player.stunTimer = Math.max(0, player.stunTimer - dt);
+  noiseTimer = Math.max(0, noiseTimer - dt);
+  messageTimer = Math.max(0, messageTimer - dt);
+  if (player.oxygen <= 0) {
+    state = gameState.GAME_OVER;
+    return;
+  }
   updatePlayer(dt);
   activeNode = findNearbyNode();
   updateSearchChannel(dt);
@@ -223,6 +300,48 @@ function updateSearchChannel(dt) {
   }
   searchTarget = activeNode;
   searchProgress = Math.min(searchTarget.searchTime, searchProgress + dt);
+  if (searchProgress >= searchTarget.searchTime) {
+    resolveSearch(searchTarget);
+    searchTarget.status = "SEARCHED";
+    searchTarget = null;
+    searchProgress = 0;
+    activeNode = null;
+  }
+}
+
+function resolveSearch(node) {
+  const table = LOOT_TABLES[node.tier];
+  const totalWeight = table.reduce((sum, item) => sum + item.weight, 0);
+  let roll = Math.random() * totalWeight;
+  const result = table.find((item) => {
+    roll -= item.weight;
+    return roll < 0;
+  });
+  if (!result) throw new Error(`Missing loot result for ${node.tier}`);
+  switch (result.kind) {
+    case "scrap":
+      scrap += result.amount;
+      break;
+    case "oxygen":
+      player.oxygen = Math.min(100, player.oxygen + result.amount);
+      break;
+    case "boost":
+      player.speedBoostTimer = result.amount;
+      break;
+    case "stun":
+      player.stunTimer = result.amount;
+      break;
+    case "noise":
+      noiseTimer = result.amount;
+      break;
+    case "radiation":
+      player.oxygen = Math.max(0, player.oxygen - result.amount);
+      break;
+    default:
+      throw new Error(`Unknown loot result: ${result.kind}`);
+  }
+  message = `${node.id}  //  ${result.label}`;
+  messageTimer = 2.5;
 }
 
 function findNearbyNode() {
@@ -240,6 +359,16 @@ function findNearbyNode() {
 }
 
 function updatePlayer(dt) {
+  if (player.stunTimer > 0) {
+    const damping = Math.exp(-player.friction * dt);
+    player.vx *= damping;
+    player.vy *= damping;
+    player.x += player.vx * dt;
+    resolvePlayerCollision("x");
+    player.y += player.vy * dt;
+    resolvePlayerCollision("y");
+    return;
+  }
   const horizontal = Number(keys.has("d") || keys.has("arrowright")) - Number(keys.has("a") || keys.has("arrowleft"));
   const vertical = Number(keys.has("s") || keys.has("arrowdown")) - Number(keys.has("w") || keys.has("arrowup"));
   const inputLength = Math.hypot(horizontal, vertical);
@@ -253,9 +382,10 @@ function updatePlayer(dt) {
   }
 
   const speed = Math.hypot(player.vx, player.vy);
-  if (speed > player.maxSpeed) {
-    player.vx = (player.vx / speed) * player.maxSpeed;
-    player.vy = (player.vy / speed) * player.maxSpeed;
+  const speedLimit = player.maxSpeed * (player.speedBoostTimer > 0 ? 1.5 : 1);
+  if (speed > speedLimit) {
+    player.vx = (player.vx / speed) * speedLimit;
+    player.vy = (player.vy / speed) * speedLimit;
   }
   player.x += player.vx * dt;
   resolvePlayerCollision("x");
