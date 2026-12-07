@@ -232,6 +232,7 @@ const player = {
   maxSpeed: 220,
   friction: 7,
   oxygen: 100,
+  stamina: 100,
   speedBoostTimer: 0,
   stunTimer: 0
 };
@@ -377,6 +378,13 @@ function drawHud() {
   ctx.fillRect(316, 27, 154, 7);
   ctx.fillStyle = alarmMeter > 65 ? "#ec806e" : "#e5bd70";
   ctx.fillRect(316, 27, 154 * (alarmMeter / 100), 7);
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#a9bfba";
+  ctx.fillText("STAMINA", 270, 58);
+  ctx.fillStyle = "rgba(120, 214, 165, .18)";
+  ctx.fillRect(330, 51, 140, 6);
+  ctx.fillStyle = player.stamina < 25 ? "#ec806e" : "#78d6a5";
+  ctx.fillRect(330, 51, 140 * (player.stamina / 100), 6);
   if (noiseTimer > 0) {
     ctx.textAlign = "right";
     ctx.fillStyle = "#ec806e";
@@ -513,6 +521,7 @@ function startNewRun() {
   player.vx = 0;
   player.vy = 0;
   player.oxygen = 100;
+  player.stamina = 100;
   player.speedBoostTimer = 0;
   player.stunTimer = 0;
   scrap = 0;
@@ -540,7 +549,18 @@ function gameLoop(timestamp) {
 
 function update(dt) {
   if (state !== gameState.PLAYING) return;
-  player.oxygen = Math.max(0, player.oxygen - 0.35 * dt);
+  const isHoldingSearch = keys.has("e") || keys.has(" ");
+  const isSearching = isHoldingSearch && (searchTarget || findNearbyNode());
+  const isMoving = Math.hypot(player.vx, player.vy) > 24;
+  const tierOxygenCost = isSearching ? { LOW: 0.2, MEDIUM: 0.5, HIGH: 0.9 }[isSearching.tier] : 0;
+  player.oxygen = Math.max(0, player.oxygen - (0.35 + tierOxygenCost) * dt);
+  if (isSearching) {
+    player.stamina = Math.max(0, player.stamina - 24 * dt);
+  } else if (isMoving) {
+    player.stamina = Math.min(100, player.stamina + 18 * dt);
+  } else {
+    player.stamina = Math.max(0, player.stamina - 1.5 * dt);
+  }
   player.speedBoostTimer = Math.max(0, player.speedBoostTimer - dt);
   player.stunTimer = Math.max(0, player.stunTimer - dt);
   noiseTimer = Math.max(0, noiseTimer - dt);
@@ -776,7 +796,8 @@ function updatePlayer(dt) {
   }
 
   const speed = Math.hypot(player.vx, player.vy);
-  const speedLimit = player.maxSpeed * (player.speedBoostTimer > 0 ? 1.5 : 1);
+  const staminaFactor = player.stamina === 0 ? 0.62 : 1;
+  const speedLimit = player.maxSpeed * (player.speedBoostTimer > 0 ? 1.5 : 1) * staminaFactor;
   if (speed > speedLimit) {
     player.vx = (player.vx / speed) * speedLimit;
     player.vy = (player.vy / speed) * speedLimit;
