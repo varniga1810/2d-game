@@ -335,6 +335,7 @@ let screenFlashTimer = 0;
 let audioContext = null;
 let audioMuted = false;
 let searchBeepTimer = 0;
+let showControls = false;
 const player = {
   x: WIDTH / 2,
   y: HEIGHT / 2,
@@ -358,6 +359,19 @@ window.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
   if (key === " " || key.startsWith("arrow")) event.preventDefault();
   keys.add(key);
+  if (key === "h" || key === "?") {
+    showControls = !showControls;
+    return;
+  }
+  if (key === "escape" && showControls) {
+    showControls = false;
+    return;
+  }
+  if (key === "m") {
+    audioMuted = !audioMuted;
+    if (!audioMuted) ensureAudio();
+    return;
+  }
   if (key === "enter" || key === " " || key === "e") ensureAudio();
 
   if ((key === "enter" || key === " ") && state !== gameState.PLAYING) {
@@ -423,6 +437,7 @@ function renderFrame() {
   }
   drawHud();
   drawStateOverlay();
+  drawControlsOverlay();
 }
 
 function drawFloatingTexts() {
@@ -581,6 +596,7 @@ function drawHud() {
   if (player.speedBoostTimer > 0) statuses.push(`BOOST ${Math.ceil(player.speedBoostTimer)}s`);
   if (player.stunTimer > 0) statuses.push(`JAM ${Math.ceil(player.stunTimer)}s`);
   if (noiseTimer > 0) statuses.push(`NOISE ${Math.ceil(noiseTimer)}s`);
+  if (audioMuted) statuses.push("AUDIO OFF");
   ctx.fillStyle = statuses.length ? "#e5bd70" : "#718985";
   ctx.fillText(statuses.length ? statuses.join(" / ") : "STATUS CLEAR", 804, 61);
   if (messageTimer > 0) {
@@ -704,12 +720,12 @@ function drawPlayer() {
 
 function drawStateOverlay() {
   if (state === gameState.PLAYING) return;
-  ctx.fillStyle = "rgba(4, 13, 19, .82)";
+  ctx.fillStyle = state === gameState.START_SCREEN ? "rgba(4, 13, 19, .66)" : "rgba(4, 13, 19, .84)";
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
   ctx.textAlign = "center";
   ctx.fillStyle = "#86e0b0";
   ctx.font = "500 12px 'DM Mono', monospace";
-  ctx.fillText(state === gameState.START_SCREEN ? "OUTPOST 07 // NIGHT SHIFT" : "SIGNAL LOST", WIDTH / 2, 255);
+  ctx.fillText(state === gameState.START_SCREEN ? "OUTPOST 07 // NIGHT SHIFT" : state === gameState.VICTORY ? "EXTRACTION // CONFIRMED" : "SIGNAL LOST", WIDTH / 2, 255);
   ctx.fillStyle = "#edf4ef";
   ctx.font = "600 42px 'Space Grotesk', sans-serif";
   const title = state === gameState.START_SCREEN ? "SALVAGE RUN" : state === gameState.VICTORY ? "RUN COMPLETE" : "RUN OVER";
@@ -721,17 +737,54 @@ function drawStateOverlay() {
   if (state === gameState.VICTORY || state === gameState.GAME_OVER) {
     ctx.fillStyle = "#e5bd70";
     ctx.font = "500 15px 'DM Mono', monospace";
-    ctx.fillText(`FINAL SCORE  ${finalScore}`, WIDTH / 2, 385);
+    ctx.fillText(`SCRAP ${scrap} / ${SCRAP_QUOTA}     HP ${Math.ceil(player.health)}     O2 ${Math.ceil(player.oxygen)}%`, WIDTH / 2, 382);
+    ctx.fillStyle = "#edf4ef";
+    ctx.font = "600 21px 'Space Grotesk', sans-serif";
+    ctx.fillText(`FINAL SCORE  ${finalScore}`, WIDTH / 2, 421);
   }
   ctx.fillStyle = "#86e0b0";
   ctx.font = "500 12px 'DM Mono', monospace";
-  ctx.fillText("PRESS ENTER OR SPACE", WIDTH / 2, 414);
+  ctx.fillText(state === gameState.START_SCREEN ? "PRESS ENTER TO DEPLOY  //  H FOR FIELD GUIDE" : "ENTER / SPACE  //  PLAY AGAIN", WIDTH / 2, 474);
+  ctx.textAlign = "left";
+}
+
+function drawControlsOverlay() {
+  if (!showControls) return;
+  const left = WIDTH / 2 - 232;
+  const top = HEIGHT / 2 - 158;
+  ctx.fillStyle = "rgba(4, 13, 19, .95)";
+  ctx.fillRect(left, top, 464, 316);
+  ctx.strokeStyle = "#347e76";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(left + 0.5, top + 0.5, 463, 315);
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#86e0b0";
+  ctx.font = "500 12px 'DM Mono', monospace";
+  ctx.fillText("FIELD GUIDE // OUTPOST 07", WIDTH / 2, top + 34);
+  const instructions = [
+    ["W A S D  /  ARROWS", "Move through the outpost"],
+    ["HOLD E  /  SPACE", "Search a cache in range"],
+    ["RELEASE / MOVE", "Cancel a search channel"],
+    ["M", `${audioMuted ? "Unmute" : "Mute"} synthesized audio`],
+    ["200 SCRAP", "Unlock the extraction pad"],
+    ["H  /  ESC", "Close this field guide"]
+  ];
+  ctx.font = "500 11px 'DM Mono', monospace";
+  instructions.forEach(([input, action], index) => {
+    const y = top + 78 + index * 34;
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#e5bd70";
+    ctx.fillText(input, left + 28, y);
+    ctx.fillStyle = "#c2d0cb";
+    ctx.fillText(action, left + 190, y);
+  });
   ctx.textAlign = "left";
 }
 
 function startNewRun() {
   randomizeMap();
   state = gameState.PLAYING;
+  showControls = false;
   player.x = WIDTH / 2;
   player.y = HEIGHT / 2;
   player.vx = 0;
@@ -799,6 +852,15 @@ function gameLoop(timestamp) {
 }
 
 function update(dt) {
+  if (state === gameState.START_SCREEN) {
+    for (const drone of drones) {
+      drone.seeingPlayer = false;
+      if (drone.state !== "PATROL") drone.returnToPatrol();
+      drone.update(dt);
+    }
+    for (const hazard of floorHazards) hazard.update(dt);
+    return;
+  }
   if (state !== gameState.PLAYING) return;
   const isHoldingSearch = keys.has("e") || keys.has(" ");
   const isSearching = isHoldingSearch && (searchTarget || findNearbyNode());

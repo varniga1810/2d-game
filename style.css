@@ -42,6 +42,7 @@ body {
 canvas { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; background: #0a1921; }
 .footer { gap: 16px; padding: 13px 2px 0; color: #b7c8c2; font-size: 9px; letter-spacing: .08em; }
 .muted { margin-left: 5px; color: #718985; }
+.footer kbd { padding: 2px 4px; border: 1px solid #31515a; color: #e8f0ed; font: inherit; }
 .footer-right { color: #718985; text-align: right; }
 
 @media (max-width: 640px) {
