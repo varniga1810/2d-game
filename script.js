@@ -55,6 +55,8 @@ const nodes = [
   new SearchNode(548, 88, "HIGH", "C-02")
 ];
 let activeNode = null;
+let searchTarget = null;
+let searchProgress = 0;
 const player = {
   x: WIDTH / 2,
   y: HEIGHT / 2,
@@ -196,6 +198,18 @@ function update(dt) {
   if (state !== gameState.PLAYING) return;
   updatePlayer(dt);
   activeNode = findNearbyNode();
+  updateSearchChannel(dt);
+}
+
+function updateSearchChannel(dt) {
+  const isHoldingSearch = keys.has("e") || keys.has(" ");
+  if (!isHoldingSearch || !activeNode || (searchTarget && searchTarget !== activeNode)) {
+    searchTarget = null;
+    searchProgress = 0;
+    return;
+  }
+  searchTarget = activeNode;
+  searchProgress = Math.min(searchTarget.searchTime, searchProgress + dt);
 }
 
 function findNearbyNode() {
