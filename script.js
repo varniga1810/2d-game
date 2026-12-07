@@ -222,7 +222,7 @@ const nodes = [
   new SearchNode(860, 400, "HIGH", "C-05")
 ];
 const SCRAP_QUOTA = 200;
-const extraction = { x: 910, y: 78, radius: 30, unlocked: false };
+const extraction = { x: 910, y: 120, radius: 30, unlocked: false };
 let activeNode = null;
 let searchTarget = null;
 let searchProgress = 0;
@@ -402,43 +402,29 @@ function drawNoisePings() {
 function drawHud() {
   if (state !== gameState.PLAYING) return;
   ctx.fillStyle = "rgba(4, 13, 19, .78)";
-  ctx.fillRect(18, 18, 236, 58);
+  ctx.fillRect(18, 18, 924, 78);
   ctx.strokeStyle = "rgba(116, 161, 151, .35)";
-  ctx.strokeRect(18.5, 18.5, 235, 57);
+  ctx.strokeRect(18.5, 18.5, 923, 77);
   ctx.font = "500 10px 'DM Mono', monospace";
   ctx.fillStyle = "#a9bfba";
-  ctx.fillText("OXYGEN", 30, 39);
-  ctx.fillStyle = "#86e0b0";
-  ctx.fillText(`${Math.ceil(player.oxygen)}%`, 211, 39);
-  ctx.fillStyle = "rgba(134, 224, 176, .18)";
-  ctx.fillRect(30, 47, 204, 5);
-  ctx.fillStyle = player.oxygen < 30 ? "#ec806e" : "#86e0b0";
-  ctx.fillRect(30, 47, 204 * (player.oxygen / 100), 5);
+  drawMeter("HEALTH", player.health, 100, 30, 176, "#ec806e");
+  drawMeter("OXYGEN", player.oxygen, 100, 238, 176, "#78d6a5");
+  drawMeter("STAMINA", player.stamina, 100, 446, 144, "#e5bd70");
   ctx.fillStyle = "#e5bd70";
-  ctx.fillText(`SCRAP  ${scrap}`, 30, 67);
+  ctx.fillText(`SCRAP  ${scrap} / ${SCRAP_QUOTA}`, 626, 39);
   ctx.fillStyle = "#a9bfba";
-  ctx.textAlign = "right";
-  ctx.fillText(`CACHES ${nodes.filter((node) => node.status === "DEPLETED").length}/${nodes.length}`, WIDTH - 24, 34);
-  ctx.textAlign = "left";
-  ctx.fillStyle = "#a9bfba";
-  ctx.fillText("ALERT", 270, 34);
+  ctx.fillText(`CACHES  ${nodes.filter((node) => node.status === "DEPLETED").length} / ${nodes.length}`, 626, 61);
+  ctx.fillText("ALERT", 804, 39);
   ctx.fillStyle = "rgba(236, 128, 110, .18)";
-  ctx.fillRect(316, 27, 154, 7);
+  ctx.fillRect(844, 32, 82, 6);
   ctx.fillStyle = alarmMeter > 65 ? "#ec806e" : "#e5bd70";
-  ctx.fillRect(316, 27, 154 * (alarmMeter / 100), 7);
-  ctx.textAlign = "left";
-  ctx.fillStyle = "#a9bfba";
-  ctx.fillText("STAMINA", 270, 58);
-  ctx.fillStyle = "rgba(120, 214, 165, .18)";
-  ctx.fillRect(330, 51, 140, 6);
-  ctx.fillStyle = player.stamina < 25 ? "#ec806e" : "#78d6a5";
-  ctx.fillRect(330, 51, 140 * (player.stamina / 100), 6);
-  if (noiseTimer > 0) {
-    ctx.textAlign = "right";
-    ctx.fillStyle = "#ec806e";
-    ctx.fillText("SIGNAL TRACE // DRONES ALERTED", WIDTH - 24, 54);
-  }
-  ctx.textAlign = "left";
+  ctx.fillRect(844, 32, 82 * (alarmMeter / 100), 6);
+  const statuses = [];
+  if (player.speedBoostTimer > 0) statuses.push(`BOOST ${Math.ceil(player.speedBoostTimer)}s`);
+  if (player.stunTimer > 0) statuses.push(`JAM ${Math.ceil(player.stunTimer)}s`);
+  if (noiseTimer > 0) statuses.push(`NOISE ${Math.ceil(noiseTimer)}s`);
+  ctx.fillStyle = statuses.length ? "#e5bd70" : "#718985";
+  ctx.fillText(statuses.length ? statuses.join(" / ") : "STATUS CLEAR", 804, 61);
   if (messageTimer > 0) {
     ctx.textAlign = "center";
     ctx.fillStyle = "#e9f2ec";
@@ -446,6 +432,19 @@ function drawHud() {
     ctx.fillText(message, WIDTH / 2, HEIGHT - 25);
     ctx.textAlign = "left";
   }
+}
+
+function drawMeter(label, value, max, x, width, color) {
+  ctx.fillStyle = "#a9bfba";
+  ctx.fillText(label, x, 39);
+  ctx.textAlign = "right";
+  ctx.fillStyle = color;
+  ctx.fillText(`${Math.ceil(value)}%`, x + width, 39);
+  ctx.textAlign = "left";
+  ctx.fillStyle = `${color}2e`;
+  ctx.fillRect(x, 47, width, 6);
+  ctx.fillStyle = color;
+  ctx.fillRect(x, 47, width * Math.max(0, Math.min(1, value / max)), 6);
 }
 
 function drawNodes() {
