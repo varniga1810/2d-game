@@ -108,7 +108,7 @@ window.addEventListener("keydown", (event) => {
   keys.add(key);
 
   if ((key === "enter" || key === " ") && state !== gameState.PLAYING) {
-    state = gameState.PLAYING;
+    startNewRun();
   }
 });
 
@@ -163,19 +163,27 @@ function drawHud() {
 
 function drawNodes() {
   for (const node of nodes) {
+    const color = node.status === "DEPLETED" ? "#53646a" : node.color;
     ctx.save();
     ctx.translate(node.x, node.y);
-    ctx.strokeStyle = node.color;
-    ctx.fillStyle = `${node.color}18`;
+    ctx.globalAlpha = node.status === "DEPLETED" ? 0.55 : 1;
+    ctx.strokeStyle = color;
+    ctx.fillStyle = `${color}18`;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(0, 0, node.size / 2, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = node.color;
+    ctx.fillStyle = color;
     ctx.beginPath();
     ctx.arc(0, 0, 3, 0, Math.PI * 2);
     ctx.fill();
+    if (node.status === "COOLDOWN") {
+      ctx.font = "500 9px 'DM Mono', monospace";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#ec806e";
+      ctx.fillText(`VOLATILE ${Math.ceil(node.cooldown)}s`, 0, node.size / 2 + 19);
+    }
     if (node === searchTarget && searchProgress > 0) {
       const progress = searchProgress / node.searchTime;
       ctx.lineWidth = 3;
@@ -267,6 +275,28 @@ function drawStateOverlay() {
   ctx.textAlign = "left";
 }
 
+function startNewRun() {
+  state = gameState.PLAYING;
+  player.x = WIDTH / 2;
+  player.y = HEIGHT / 2;
+  player.vx = 0;
+  player.vy = 0;
+  player.oxygen = 100;
+  player.speedBoostTimer = 0;
+  player.stunTimer = 0;
+  scrap = 0;
+  noiseTimer = 0;
+  message = "";
+  messageTimer = 0;
+  activeNode = null;
+  searchTarget = null;
+  searchProgress = 0;
+  for (const node of nodes) {
+    node.status = "READY";
+    node.cooldown = 0;
+  }
+}
+
 function gameLoop(timestamp) {
   const dt = lastFrameTime === 0 ? 0 : Math.min((timestamp - lastFrameTime) / 1000, 0.05);
   lastFrameTime = timestamp;
@@ -282,6 +312,7 @@ function update(dt) {
   player.stunTimer = Math.max(0, player.stunTimer - dt);
   noiseTimer = Math.max(0, noiseTimer - dt);
   messageTimer = Math.max(0, messageTimer - dt);
+  updateNodeCooldowns(dt);
   if (player.oxygen <= 0) {
     state = gameState.GAME_OVER;
     return;
@@ -289,6 +320,15 @@ function update(dt) {
   updatePlayer(dt);
   activeNode = findNearbyNode();
   updateSearchChannel(dt);
+  if (nodes.every((node) => node.status === "DEPLETED")) state = gameState.VICTORY;
+}
+
+function updateNodeCooldowns(dt) {
+  for (const node of nodes) {
+    if (node.status !== "COOLDOWN") continue;
+    node.cooldown = Math.max(0, node.cooldown - dt);
+    if (node.cooldown === 0) node.status = "READY";
+  }
 }
 
 function updateSearchChannel(dt) {
@@ -301,8 +341,16 @@ function updateSearchChannel(dt) {
   searchTarget = activeNode;
   searchProgress = Math.min(searchTarget.searchTime, searchProgress + dt);
   if (searchProgress >= searchTarget.searchTime) {
-    resolveSearch(searchTarget);
-    searchTarget.status = "SEARCHED";
+    const completedNode = searchTarget;
+    const result = resolveSearch(completedNode);
+    const isVolatileHazard = completedNode.tier === "HIGH"
+      && ["stun", "noise", "radiation"].includes(result.kind);
+    if (isVolatileHazard) {
+      completedNode.status = "COOLDOWN";
+      completedNode.cooldown = 10;
+    } else {
+      completedNode.status = "DEPLETED";
+    }
     searchTarget = null;
     searchProgress = 0;
     activeNode = null;
@@ -342,6 +390,7 @@ function resolveSearch(node) {
   }
   message = `${node.id}  //  ${result.label}`;
   messageTimer = 2.5;
+  return result;
 }
 
 function findNearbyNode() {
