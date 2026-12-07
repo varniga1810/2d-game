@@ -303,6 +303,9 @@ let finalScore = 0;
 let endReason = "";
 let shakeTimer = 0;
 let screenFlashTimer = 0;
+let audioContext = null;
+let audioMuted = false;
+let searchBeepTimer = 0;
 const player = {
   x: WIDTH / 2,
   y: HEIGHT / 2,
@@ -326,11 +329,40 @@ window.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
   if (key === " " || key.startsWith("arrow")) event.preventDefault();
   keys.add(key);
+  if (key === "enter" || key === " " || key === "e") ensureAudio();
 
   if ((key === "enter" || key === " ") && state !== gameState.PLAYING) {
     startNewRun();
   }
 });
+
+function ensureAudio() {
+  if (audioContext) {
+    if (audioContext.state === "suspended") {
+      audioContext.resume().catch((error) => console.warn("Audio could not resume:", error));
+    }
+    return;
+  }
+  if (typeof AudioContext === "undefined") return;
+  audioContext = new AudioContext();
+  audioContext.resume().catch((error) => console.warn("Audio could not start:", error));
+}
+
+function playTone(frequency, duration = 0.12, waveform = "sine", delay = 0) {
+  if (!audioContext || audioMuted) return;
+  const start = audioContext.currentTime + delay;
+  const oscillator = audioContext.createOscillator();
+  const gain = audioContext.createGain();
+  oscillator.type = waveform;
+  oscillator.frequency.setValueAtTime(frequency, start);
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.exponentialRampToValueAtTime(0.065, start + 0.012);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+  oscillator.connect(gain);
+  gain.connect(audioContext.destination);
+  oscillator.start(start);
+  oscillator.stop(start + duration + 0.02);
+}
 
 window.addEventListener("keyup", (event) => {
   keys.delete(event.key.toLowerCase());
@@ -700,6 +732,7 @@ function startNewRun() {
   activeNode = null;
   searchTarget = null;
   searchProgress = 0;
+  searchBeepTimer = 0;
   for (const node of nodes) {
     node.status = "READY";
     node.cooldown = 0;
@@ -799,6 +832,7 @@ function damagePlayer(amount, reason) {
   player.hitFlashTimer = 0.24;
   shakeTimer = 0.28;
   screenFlashTimer = 0.18;
+  playTone(92, 0.28, "triangle");
   message = `${reason} // -${amount} HP`;
   messageTimer = 1.8;
   spawnFloatingText(player.x, player.y - 20, `-${amount} HP`, "#ff7362");
@@ -848,7 +882,13 @@ function emitNoisePing(x, y) {
 
 function updateDroneAI(dt) {
   for (const drone of drones) {
-    if (drone.seeingPlayer) drone.chase(player);
+    if (drone.seeingPlayer) {
+      if (drone.state !== "CHASE") {
+        playTone(880, 0.24, "sawtooth");
+        playTone(660, 0.28, "square", 0.12);
+      }
+      drone.chase(player);
+    }
     drone.update(dt);
     drone.thrusterTimer -= dt;
     if (drone.thrusterTimer <= 0) {
@@ -948,6 +988,11 @@ function updateSearchChannel(dt) {
   }
   searchTarget = activeNode;
   searchProgress = Math.min(searchTarget.searchTime, searchProgress + dt);
+  searchBeepTimer = Math.max(0, searchBeepTimer - dt);
+  if (searchBeepTimer === 0) {
+    playTone(520 + searchProgress / searchTarget.searchTime * 180, 0.06, "sine");
+    searchBeepTimer = 0.65;
+  }
   if (searchProgress >= searchTarget.searchTime) {
     const completedNode = searchTarget;
     const result = resolveSearch(completedNode);
@@ -977,23 +1022,32 @@ function resolveSearch(node) {
   switch (result.kind) {
     case "scrap":
       scrap += result.amount;
+      playTone(660, 0.11, "triangle");
+      playTone(990, 0.16, "sine", 0.09);
       break;
     case "oxygen":
       player.oxygen = Math.min(100, player.oxygen + result.amount);
+      playTone(740, 0.13, "sine");
+      playTone(1040, 0.18, "sine", 0.11);
       break;
     case "boost":
       player.speedBoostTimer = result.amount;
+      playTone(780, 0.22, "square");
       break;
     case "stun":
       player.stunTimer = result.amount;
+      playTone(150, 0.25, "sawtooth");
       break;
     case "noise":
       noiseTimer = result.amount;
       emitNoisePing(player.x, player.y);
+      playTone(880, 0.14, "square");
+      playTone(520, 0.2, "square", 0.13);
       break;
     case "radiation":
       player.oxygen = Math.max(0, player.oxygen - result.amount);
       damagePlayer(Math.ceil(result.amount * 0.45), "RADIATION");
+      playTone(120, 0.32, "sawtooth");
       break;
     default:
       throw new Error(`Unknown loot result: ${result.kind}`);
