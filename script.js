@@ -81,6 +81,7 @@ class FloorHazard {
     this.warningDuration = 2;
     this.activeDuration = 1.4;
     this.time = offset;
+    this.initialTime = offset;
     this.playerHitCooldown = 0;
   }
 
@@ -231,6 +232,9 @@ let messageTimer = 0;
 let noiseTimer = 0;
 let alarmMeter = 0;
 const noisePings = [];
+let extractionProgress = 0;
+let finalScore = 0;
+let endReason = "";
 const player = {
   x: WIDTH / 2,
   y: HEIGHT / 2,
@@ -242,9 +246,11 @@ const player = {
   maxSpeed: 220,
   friction: 7,
   oxygen: 100,
+  health: 100,
   stamina: 100,
   speedBoostTimer: 0,
-  stunTimer: 0
+  stunTimer: 0,
+  invulnerabilityTimer: 0
 };
 
 window.addEventListener("keydown", (event) => {
@@ -294,6 +300,13 @@ function drawExtraction() {
   ctx.beginPath();
   ctx.arc(0, 0, extraction.radius * 0.58, 0, Math.PI * 2);
   ctx.stroke();
+  if (extractionProgress > 0) {
+    ctx.strokeStyle = "#edf4ef";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, extraction.radius + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, extractionProgress / 1.5));
+    ctx.stroke();
+  }
   ctx.fillStyle = color;
   ctx.font = "500 9px 'DM Mono', monospace";
   ctx.textAlign = "center";
@@ -537,12 +550,17 @@ function drawStateOverlay() {
   ctx.fillText(state === gameState.START_SCREEN ? "OUTPOST 07 // NIGHT SHIFT" : "SIGNAL LOST", WIDTH / 2, 255);
   ctx.fillStyle = "#edf4ef";
   ctx.font = "600 42px 'Space Grotesk', sans-serif";
-  const title = state === gameState.START_SCREEN ? "SALVAGE RUN" : state === gameState.VICTORY ? "RUN COMPLETE" : "OXYGEN DEPLETED";
+  const title = state === gameState.START_SCREEN ? "SALVAGE RUN" : state === gameState.VICTORY ? "RUN COMPLETE" : "RUN OVER";
   ctx.fillText(title, WIDTH / 2, 312);
   ctx.fillStyle = "#a9bfba";
   ctx.font = "16px 'Space Grotesk', sans-serif";
-  const instruction = state === gameState.START_SCREEN ? "Collect 200 scrap, then reach extraction." : "Press ENTER or SPACE to run it again";
+  const instruction = state === gameState.START_SCREEN ? "Collect 200 scrap, then reach extraction." : endReason;
   ctx.fillText(instruction, WIDTH / 2, 351);
+  if (state === gameState.VICTORY || state === gameState.GAME_OVER) {
+    ctx.fillStyle = "#e5bd70";
+    ctx.font = "500 15px 'DM Mono', monospace";
+    ctx.fillText(`FINAL SCORE  ${finalScore}`, WIDTH / 2, 385);
+  }
   ctx.fillStyle = "#86e0b0";
   ctx.font = "500 12px 'DM Mono', monospace";
   ctx.fillText("PRESS ENTER OR SPACE", WIDTH / 2, 414);
@@ -556,21 +574,47 @@ function startNewRun() {
   player.vx = 0;
   player.vy = 0;
   player.oxygen = 100;
+  player.health = 100;
   player.stamina = 100;
   player.speedBoostTimer = 0;
   player.stunTimer = 0;
+  player.invulnerabilityTimer = 0;
   scrap = 0;
   noiseTimer = 0;
   message = "";
   messageTimer = 0;
   alarmMeter = 0;
   noisePings.length = 0;
+  extractionProgress = 0;
+  finalScore = 0;
+  endReason = "";
+  extraction.unlocked = false;
   activeNode = null;
   searchTarget = null;
   searchProgress = 0;
   for (const node of nodes) {
     node.status = "READY";
     node.cooldown = 0;
+  }
+  for (const drone of drones) {
+    drone.x = drone.waypoints[0].x;
+    drone.y = drone.waypoints[0].y;
+    drone.fromIndex = 0;
+    drone.toIndex = 1;
+    drone.fromPoint = drone.waypoints[0];
+    drone.progress = 0;
+    drone.angle = 0;
+    drone.state = "PATROL";
+    drone.seeingPlayer = false;
+    drone.investigateTarget = null;
+    drone.chaseTarget = null;
+    drone.investigateTimer = 0;
+    drone.chaseTimer = 0;
+    drone.stunTimer = 0;
+  }
+  for (const hazard of floorHazards) {
+    hazard.time = hazard.initialTime;
+    hazard.playerHitCooldown = 0;
   }
 }
 
@@ -598,6 +642,7 @@ function update(dt) {
   }
   player.speedBoostTimer = Math.max(0, player.speedBoostTimer - dt);
   player.stunTimer = Math.max(0, player.stunTimer - dt);
+  player.invulnerabilityTimer = Math.max(0, player.invulnerabilityTimer - dt);
   noiseTimer = Math.max(0, noiseTimer - dt);
   for (let index = noisePings.length - 1; index >= 0; index--) {
     noisePings[index].timer -= dt;
@@ -605,17 +650,47 @@ function update(dt) {
   }
   messageTimer = Math.max(0, messageTimer - dt);
   updateNodeCooldowns(dt);
-  if (player.oxygen <= 0) {
-    state = gameState.GAME_OVER;
+  if (player.oxygen <= 0 || player.health <= 0) {
+    finishRun(gameState.GAME_OVER, player.health <= 0 ? "HEALTH DEPLETED" : "OXYGEN DEPLETED");
     return;
   }
   updatePlayer(dt);
   updateDroneDetection(dt);
+  if (state !== gameState.PLAYING) return;
   updateDroneAI(dt);
   updateFloorHazards(dt);
+  if (state !== gameState.PLAYING) return;
   activeNode = findNearbyNode();
   updateSearchChannel(dt);
-  if (nodes.every((node) => node.status === "DEPLETED")) state = gameState.VICTORY;
+  if (state !== gameState.PLAYING) return;
+  updateExtraction(dt);
+}
+
+function finishRun(nextState, reason) {
+  state = nextState;
+  endReason = reason;
+  finalScore = Math.round(scrap + player.oxygen + player.health);
+}
+
+function damagePlayer(amount, reason) {
+  if (state !== gameState.PLAYING || player.invulnerabilityTimer > 0) return false;
+  player.health = Math.max(0, player.health - amount);
+  player.invulnerabilityTimer = 0.65;
+  message = `${reason} // -${amount} HP`;
+  messageTimer = 1.8;
+  if (player.health === 0) finishRun(gameState.GAME_OVER, "HEALTH DEPLETED");
+  return true;
+}
+
+function updateExtraction(dt) {
+  extraction.unlocked = scrap >= SCRAP_QUOTA;
+  const distance = Math.hypot(player.x - extraction.x, player.y - extraction.y);
+  if (!extraction.unlocked || distance > extraction.radius + player.width / 2) {
+    extractionProgress = 0;
+    return;
+  }
+  extractionProgress = Math.min(1.5, extractionProgress + dt);
+  if (extractionProgress >= 1.5) finishRun(gameState.VICTORY, "EXTRACTION SUCCESSFUL");
 }
 
 function updateFloorHazards(dt) {
@@ -625,10 +700,9 @@ function updateFloorHazards(dt) {
     if (Math.hypot(player.x - hazard.x, player.y - hazard.y) <= hazard.radius + player.width / 2
       && hazard.playerHitCooldown === 0) {
       player.oxygen = Math.max(0, player.oxygen - (hazard.type === "RADIATION" ? 14 : 8));
+      damagePlayer(hazard.type === "RADIATION" ? 12 : 7, hazard.type);
       if (hazard.type === "STEAM") player.stunTimer = Math.max(player.stunTimer, 0.45);
       hazard.playerHitCooldown = 1.2;
-      message = hazard.type === "RADIATION" ? "RADIATION BURST // -14 O2" : "STEAM VENT // -8 O2";
-      messageTimer = 1.5;
     }
     for (const drone of drones) {
       if (Math.hypot(drone.x - hazard.x, drone.y - hazard.y) <= hazard.radius + 12) {
@@ -667,9 +741,8 @@ function updateDroneDetection(dt) {
     player.oxygen = Math.max(0, player.oxygen - 5 * dt);
     if (alarmMeter >= 100) {
       player.oxygen = Math.max(0, player.oxygen - 22);
+      damagePlayer(16, "DRONE TAG");
       alarmMeter = 35;
-      message = "DRONE TAG // -22 O2";
-      messageTimer = 2;
     }
   } else {
     alarmMeter = Math.max(0, alarmMeter - 24 * dt);
@@ -784,6 +857,7 @@ function resolveSearch(node) {
       break;
     case "radiation":
       player.oxygen = Math.max(0, player.oxygen - result.amount);
+      damagePlayer(Math.ceil(result.amount * 0.45), "RADIATION");
       break;
     default:
       throw new Error(`Unknown loot result: ${result.kind}`);
