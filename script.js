@@ -54,6 +54,7 @@ const nodes = [
   new SearchNode(854, 224, "HIGH", "C-01"),
   new SearchNode(548, 88, "HIGH", "C-02")
 ];
+let activeNode = null;
 const player = {
   x: WIDTH / 2,
   y: HEIGHT / 2,
@@ -85,6 +86,7 @@ function renderFrame() {
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
   drawArena();
   drawNodes();
+  drawNodePrompts();
   drawPlayer();
   drawStateOverlay();
 }
@@ -106,6 +108,15 @@ function drawNodes() {
     ctx.fill();
     ctx.restore();
   }
+}
+
+function drawNodePrompts() {
+  if (!activeNode || state !== gameState.PLAYING) return;
+  ctx.textAlign = "center";
+  ctx.font = "500 11px 'DM Mono', monospace";
+  ctx.fillStyle = activeNode.color;
+  ctx.fillText(`HOLD [E]  //  ${activeNode.tier}`, activeNode.x, activeNode.y - activeNode.size / 2 - 16);
+  ctx.textAlign = "left";
 }
 
 function drawArena() {
@@ -184,6 +195,21 @@ function gameLoop(timestamp) {
 function update(dt) {
   if (state !== gameState.PLAYING) return;
   updatePlayer(dt);
+  activeNode = findNearbyNode();
+}
+
+function findNearbyNode() {
+  let closest = null;
+  let closestDistance = Infinity;
+  for (const node of nodes) {
+    if (node.status !== "READY") continue;
+    const distance = Math.hypot(player.x - node.x, player.y - node.y);
+    if (distance <= node.radius + player.width / 2 && distance < closestDistance) {
+      closest = node;
+      closestDistance = distance;
+    }
+  }
+  return closest;
 }
 
 function updatePlayer(dt) {
