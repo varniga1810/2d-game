@@ -108,6 +108,19 @@ function drawNodes() {
     ctx.beginPath();
     ctx.arc(0, 0, 3, 0, Math.PI * 2);
     ctx.fill();
+    if (node === searchTarget && searchProgress > 0) {
+      const progress = searchProgress / node.searchTime;
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "rgba(231, 242, 235, .2)";
+      ctx.beginPath();
+      ctx.arc(0, 0, node.size / 2 + 8, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = "#e9f2ec";
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.arc(0, 0, node.size / 2 + 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 }
