@@ -23,6 +23,37 @@ const walls = [
   { x: 426, y: 405, width: 154, height: 34 },
   { x: 712, y: 350, width: 46, height: 148 }
 ];
+const TIERS = {
+  LOW: { size: 25, color: "#78d6a5", searchTime: 1.8 },
+  MEDIUM: { size: 33, color: "#e5bd70", searchTime: 2.8 },
+  HIGH: { size: 43, color: "#ec806e", searchTime: 4 }
+};
+
+class SearchNode {
+  constructor(x, y, tier, id) {
+    const config = TIERS[tier];
+    this.x = x;
+    this.y = y;
+    this.tier = tier;
+    this.id = id;
+    this.size = config.size;
+    this.color = config.color;
+    this.searchTime = config.searchTime;
+    this.radius = 68;
+    this.status = "READY";
+    this.cooldown = 0;
+  }
+}
+
+const nodes = [
+  new SearchNode(80, 90, "LOW", "A-01"),
+  new SearchNode(352, 88, "LOW", "A-02"),
+  new SearchNode(877, 565, "LOW", "A-03"),
+  new SearchNode(332, 318, "MEDIUM", "B-01"),
+  new SearchNode(612, 555, "MEDIUM", "B-02"),
+  new SearchNode(854, 224, "HIGH", "C-01"),
+  new SearchNode(548, 88, "HIGH", "C-02")
+];
 const player = {
   x: WIDTH / 2,
   y: HEIGHT / 2,
@@ -53,8 +84,28 @@ function renderFrame() {
   ctx.fillStyle = "#0a1921";
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
   drawArena();
+  drawNodes();
   drawPlayer();
   drawStateOverlay();
+}
+
+function drawNodes() {
+  for (const node of nodes) {
+    ctx.save();
+    ctx.translate(node.x, node.y);
+    ctx.strokeStyle = node.color;
+    ctx.fillStyle = `${node.color}18`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, node.size / 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = node.color;
+    ctx.beginPath();
+    ctx.arc(0, 0, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 }
 
 function drawArena() {
