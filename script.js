@@ -301,6 +301,8 @@ const particles = [];
 let extractionProgress = 0;
 let finalScore = 0;
 let endReason = "";
+let shakeTimer = 0;
+let screenFlashTimer = 0;
 const player = {
   x: WIDTH / 2,
   y: HEIGHT / 2,
@@ -316,7 +318,8 @@ const player = {
   stamina: 100,
   speedBoostTimer: 0,
   stunTimer: 0,
-  invulnerabilityTimer: 0
+  invulnerabilityTimer: 0,
+  hitFlashTimer: 0
 };
 
 window.addEventListener("keydown", (event) => {
@@ -336,6 +339,11 @@ window.addEventListener("keyup", (event) => {
 function renderFrame() {
   ctx.fillStyle = "#0a1921";
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  ctx.save();
+  if (shakeTimer > 0) {
+    const shake = 8 * Math.min(1, shakeTimer / 0.28);
+    ctx.translate((Math.random() * 2 - 1) * shake, (Math.random() * 2 - 1) * shake);
+  }
   drawDroneCones();
   drawArena();
   drawFloorHazards();
@@ -347,6 +355,11 @@ function renderFrame() {
   drawParticles();
   drawPlayer();
   drawFloatingTexts();
+  ctx.restore();
+  if (screenFlashTimer > 0) {
+    ctx.fillStyle = `rgba(255, 104, 91, ${0.14 * Math.min(1, screenFlashTimer / 0.18)})`;
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  }
   drawHud();
   drawStateOverlay();
 }
@@ -612,7 +625,7 @@ function drawPlayer() {
   ctx.beginPath();
   ctx.ellipse(0, 13, 14, 5, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = "#223f49";
+  ctx.fillStyle = player.hitFlashTimer > 0 ? "#fff4ed" : "#223f49";
   ctx.fillRect(-player.width / 2, -player.height / 2, player.width, player.height);
   ctx.fillStyle = "#81dbb0";
   ctx.fillRect(-9, -11, 18, 12);
@@ -620,6 +633,11 @@ function drawPlayer() {
   ctx.fillRect(-5, -8, 10, 5);
   ctx.fillStyle = "#efb968";
   ctx.fillRect(-9, 6, 18, 3);
+  if (player.hitFlashTimer > 0) {
+    ctx.strokeStyle = "#ff7362";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-player.width / 2 - 2, -player.height / 2 - 2, player.width + 4, player.height + 4);
+  }
   ctx.restore();
 }
 
@@ -663,6 +681,7 @@ function startNewRun() {
   player.stunTimer = 0;
   player.invulnerabilityTimer = 0;
   player.footstepTimer = 0;
+  player.hitFlashTimer = 0;
   scrap = 0;
   noiseTimer = 0;
   message = "";
@@ -673,6 +692,8 @@ function startNewRun() {
   particles.length = 0;
   particles.length = 0;
   extractionProgress = 0;
+  shakeTimer = 0;
+  screenFlashTimer = 0;
   finalScore = 0;
   endReason = "";
   extraction.unlocked = false;
@@ -731,6 +752,9 @@ function update(dt) {
   player.speedBoostTimer = Math.max(0, player.speedBoostTimer - dt);
   player.stunTimer = Math.max(0, player.stunTimer - dt);
   player.invulnerabilityTimer = Math.max(0, player.invulnerabilityTimer - dt);
+  player.hitFlashTimer = Math.max(0, player.hitFlashTimer - dt);
+  shakeTimer = Math.max(0, shakeTimer - dt);
+  screenFlashTimer = Math.max(0, screenFlashTimer - dt);
   noiseTimer = Math.max(0, noiseTimer - dt);
   for (let index = noisePings.length - 1; index >= 0; index--) {
     noisePings[index].timer -= dt;
@@ -772,6 +796,9 @@ function damagePlayer(amount, reason) {
   if (state !== gameState.PLAYING || player.invulnerabilityTimer > 0) return false;
   player.health = Math.max(0, player.health - amount);
   player.invulnerabilityTimer = 0.65;
+  player.hitFlashTimer = 0.24;
+  shakeTimer = 0.28;
+  screenFlashTimer = 0.18;
   message = `${reason} // -${amount} HP`;
   messageTimer = 1.8;
   spawnFloatingText(player.x, player.y - 20, `-${amount} HP`, "#ff7362");
