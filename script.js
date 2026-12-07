@@ -15,13 +15,42 @@ const gameState = {
 };
 let state = gameState.START_SCREEN;
 const keys = new Set();
-const walls = [
+let walls = [
   { x: 122, y: 145, width: 154, height: 34 },
   { x: 415, y: 150, width: 42, height: 128 },
   { x: 688, y: 136, width: 154, height: 36 },
   { x: 205, y: 360, width: 46, height: 146 },
   { x: 426, y: 405, width: 154, height: 34 },
   { x: 712, y: 350, width: 46, height: 148 }
+];
+const WALL_LAYOUTS = [
+  walls,
+  [
+    { x: 115, y: 140, width: 150, height: 32 },
+    { x: 410, y: 120, width: 42, height: 136 },
+    { x: 690, y: 150, width: 154, height: 32 },
+    { x: 210, y: 375, width: 46, height: 140 },
+    { x: 425, y: 430, width: 154, height: 34 },
+    { x: 720, y: 350, width: 46, height: 145 }
+  ],
+  [
+    { x: 130, y: 190, width: 145, height: 34 },
+    { x: 390, y: 150, width: 40, height: 135 },
+    { x: 670, y: 125, width: 170, height: 34 },
+    { x: 190, y: 385, width: 45, height: 145 },
+    { x: 430, y: 400, width: 150, height: 34 },
+    { x: 700, y: 350, width: 50, height: 140 }
+  ]
+];
+const NODE_SPAWN_POINTS = [];
+for (const x of [72, 210, 350, 500, 650, 800, 900]) {
+  for (const y of [112, 230, 350, 470, 590]) NODE_SPAWN_POINTS.push({ x, y });
+}
+const EXTRACTION_CORNERS = [
+  { x: 48, y: 130 },
+  { x: 912, y: 130 },
+  { x: 48, y: 592 },
+  { x: 912, y: 592 }
 ];
 const TIERS = {
   LOW: { size: 25, color: "#78d6a5", searchTime: 1.8 },
@@ -701,6 +730,7 @@ function drawStateOverlay() {
 }
 
 function startNewRun() {
+  randomizeMap();
   state = gameState.PLAYING;
   player.x = WIDTH / 2;
   player.y = HEIGHT / 2;
@@ -823,6 +853,51 @@ function finishRun(nextState, reason) {
   state = nextState;
   endReason = reason;
   finalScore = Math.round(scrap + player.oxygen + player.health);
+}
+
+function randomizeMap() {
+  const layoutIndex = Math.floor(Math.random() * WALL_LAYOUTS.length);
+  walls = WALL_LAYOUTS[layoutIndex].map((wall) => ({ ...wall }));
+  const cornerIndex = Math.floor(Math.random() * EXTRACTION_CORNERS.length);
+  Object.assign(extraction, EXTRACTION_CORNERS[cornerIndex], { unlocked: false });
+
+  const availablePoints = NODE_SPAWN_POINTS.filter((point) => {
+    if (Math.hypot(point.x - WIDTH / 2, point.y - HEIGHT / 2) < 90) return false;
+    if (Math.hypot(point.x - extraction.x, point.y - extraction.y) < extraction.radius + 34) return false;
+    return walls.every((wall) => {
+      const nearestX = Math.max(wall.x, Math.min(point.x, wall.x + wall.width));
+      const nearestY = Math.max(wall.y, Math.min(point.y, wall.y + wall.height));
+      return Math.hypot(point.x - nearestX, point.y - nearestY) > 31;
+    });
+  });
+  if (availablePoints.length < nodes.length) {
+    throw new Error(`Map layout ${layoutIndex} has too few safe cache positions`);
+  }
+  shuffle(availablePoints);
+  const tiers = [
+    ...Array(5).fill("LOW"),
+    ...Array(5).fill("MEDIUM"),
+    ...Array(5).fill("HIGH")
+  ];
+  shuffle(tiers);
+  nodes.forEach((node, index) => {
+    const config = TIERS[tiers[index]];
+    const position = availablePoints[index];
+    node.x = position.x;
+    node.y = position.y;
+    node.tier = tiers[index];
+    node.size = config.size;
+    node.color = config.color;
+    node.searchTime = config.searchTime;
+  });
+  extractionProgress = 0;
+}
+
+function shuffle(items) {
+  for (let index = items.length - 1; index > 0; index--) {
+    const swapIndex = Math.floor(Math.random() * (index + 1));
+    [items[index], items[swapIndex]] = [items[swapIndex], items[index]];
+  }
 }
 
 function damagePlayer(amount, reason) {
