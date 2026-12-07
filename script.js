@@ -82,20 +82,86 @@ class PatrolDrone {
     this.x = waypoints[0].x;
     this.y = waypoints[0].y;
     this.angle = 0;
+    this.state = "PATROL";
+    this.investigateTarget = null;
+    this.investigateTimer = 0;
+    this.chaseTarget = null;
+    this.chaseTimer = 0;
+    this.fromPoint = waypoints[0];
+    this.stunTimer = 0;
   }
 
   update(dt) {
+    this.stunTimer = Math.max(0, this.stunTimer - dt);
+    if (this.stunTimer > 0) return;
+    if (this.state === "PATROL") {
+      this.updatePatrol(dt);
+      return;
+    }
+
+    const target = this.state === "CHASE" ? this.chaseTarget : this.investigateTarget;
+    if (!target) {
+      this.returnToPatrol();
+      return;
+    }
+    if (this.state === "INVESTIGATE") this.investigateTimer = Math.max(0, this.investigateTimer - dt);
+    if (this.state === "CHASE") this.chaseTimer = Math.max(0, this.chaseTimer - dt);
+    const dx = target.x - this.x;
+    const dy = target.y - this.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance < 9 || (this.state === "INVESTIGATE" && this.investigateTimer === 0)
+      || (this.state === "CHASE" && this.chaseTimer === 0)) {
+      this.returnToPatrol();
+      return;
+    }
+    this.angle = Math.atan2(dy, dx);
+    const speed = this.state === "CHASE" ? 112 : 78;
+    this.x += (dx / distance) * Math.min(distance, speed * dt);
+    this.y += (dy / distance) * Math.min(distance, speed * dt);
+  }
+
+  updatePatrol(dt) {
     this.progress += dt / this.travelTime;
     if (this.progress >= 1) {
       this.fromIndex = this.toIndex;
       this.toIndex = (this.toIndex + 1) % this.waypoints.length;
       this.progress -= 1;
+      this.fromPoint = this.waypoints[this.fromIndex];
     }
-    const from = this.waypoints[this.fromIndex];
+    const from = this.fromPoint;
     const to = this.waypoints[this.toIndex];
     this.x = from.x + (to.x - from.x) * this.progress;
     this.y = from.y + (to.y - from.y) * this.progress;
     this.angle = Math.atan2(to.y - from.y, to.x - from.x);
+  }
+
+  investigate(target) {
+    if (this.state === "CHASE") return;
+    this.state = "INVESTIGATE";
+    this.investigateTarget = { x: target.x, y: target.y };
+    this.investigateTimer = 7;
+  }
+
+  chase(target) {
+    this.state = "CHASE";
+    this.chaseTarget = { x: target.x, y: target.y };
+    this.chaseTimer = 3;
+  }
+
+  returnToPatrol() {
+    const nearestIndex = this.waypoints.reduce((nearest, point, index) => {
+      const current = this.waypoints[nearest];
+      return Math.hypot(point.x - this.x, point.y - this.y) < Math.hypot(current.x - this.x, current.y - this.y)
+        ? index
+        : nearest;
+    }, 0);
+    this.state = "PATROL";
+    this.fromPoint = { x: this.x, y: this.y };
+    this.toIndex = nearestIndex;
+    this.fromIndex = (nearestIndex - 1 + this.waypoints.length) % this.waypoints.length;
+    this.progress = 0;
+    this.investigateTarget = null;
+    this.chaseTarget = null;
   }
 }
 
@@ -122,6 +188,7 @@ let message = "";
 let messageTimer = 0;
 let noiseTimer = 0;
 let alarmMeter = 0;
+const noisePings = [];
 const player = {
   x: WIDTH / 2,
   y: HEIGHT / 2,
@@ -157,6 +224,7 @@ function renderFrame() {
   drawDroneCones();
   drawArena();
   drawNodes();
+  drawNoisePings();
   drawDrones();
   drawNodePrompts();
   drawPlayer();
@@ -169,14 +237,18 @@ function drawDroneCones() {
   for (const drone of drones) {
     const range = noiseTimer > 0 ? 250 : 190;
     const halfAngle = 0.48;
-    const tint = drone.seeingPlayer ? "rgba(255, 91, 83, .20)" : "rgba(236, 128, 110, .105)";
+    const tint = drone.state === "CHASE" ? "rgba(255, 91, 83, .20)"
+      : drone.state === "INVESTIGATE" ? "rgba(229, 189, 112, .19)"
+        : "rgba(236, 128, 110, .105)";
     ctx.fillStyle = tint;
     ctx.beginPath();
     ctx.moveTo(drone.x, drone.y);
     ctx.arc(drone.x, drone.y, range, drone.angle - halfAngle, drone.angle + halfAngle);
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = drone.seeingPlayer ? "rgba(255, 115, 98, .55)" : "rgba(236, 128, 110, .22)";
+    ctx.strokeStyle = drone.state === "CHASE" ? "rgba(255, 115, 98, .65)"
+      : drone.state === "INVESTIGATE" ? "rgba(229, 189, 112, .58)"
+        : "rgba(236, 128, 110, .22)";
     ctx.lineWidth = 1;
     ctx.stroke();
   }
@@ -191,9 +263,9 @@ function drawDrones() {
     ctx.beginPath();
     ctx.arc(0, 0, 18, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = drone.seeingPlayer ? "#593334" : "#263a42";
+    ctx.fillStyle = drone.state === "CHASE" ? "#593334" : drone.state === "INVESTIGATE" ? "#524930" : "#263a42";
     ctx.fillRect(-13, -9, 26, 18);
-    ctx.strokeStyle = "#ec806e";
+    ctx.strokeStyle = drone.state === "CHASE" ? "#ff7362" : drone.state === "INVESTIGATE" ? "#e5bd70" : "#ec806e";
     ctx.lineWidth = 1.5;
     ctx.strokeRect(-13, -9, 26, 18);
     ctx.fillStyle = "#ec806e";
@@ -202,6 +274,17 @@ function drawDrones() {
     ctx.fillRect(-7, -13, 5, 3);
     ctx.fillRect(-7, 10, 5, 3);
     ctx.restore();
+  }
+}
+
+function drawNoisePings() {
+  for (const ping of noisePings) {
+    const radius = 8 + (1 - ping.timer / 7) * 34;
+    ctx.strokeStyle = `rgba(229, 189, 112, ${ping.timer / 7})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(ping.x, ping.y, radius, 0, Math.PI * 2);
+    ctx.stroke();
   }
 }
 
@@ -375,6 +458,7 @@ function startNewRun() {
   message = "";
   messageTimer = 0;
   alarmMeter = 0;
+  noisePings.length = 0;
   activeNode = null;
   searchTarget = null;
   searchProgress = 0;
@@ -398,6 +482,10 @@ function update(dt) {
   player.speedBoostTimer = Math.max(0, player.speedBoostTimer - dt);
   player.stunTimer = Math.max(0, player.stunTimer - dt);
   noiseTimer = Math.max(0, noiseTimer - dt);
+  for (let index = noisePings.length - 1; index >= 0; index--) {
+    noisePings[index].timer -= dt;
+    if (noisePings[index].timer <= 0) noisePings.splice(index, 1);
+  }
   messageTimer = Math.max(0, messageTimer - dt);
   updateNodeCooldowns(dt);
   if (player.oxygen <= 0) {
@@ -405,11 +493,27 @@ function update(dt) {
     return;
   }
   updatePlayer(dt);
-  for (const drone of drones) drone.update(dt);
   updateDroneDetection(dt);
+  updateDroneAI(dt);
   activeNode = findNearbyNode();
   updateSearchChannel(dt);
   if (nodes.every((node) => node.status === "DEPLETED")) state = gameState.VICTORY;
+}
+
+function emitNoisePing(x, y) {
+  const ping = { x, y, timer: 7 };
+  noisePings.push(ping);
+  const nearest = drones
+    .filter((drone) => drone.state !== "CHASE")
+    .sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
+  if (nearest) nearest.investigate(ping);
+}
+
+function updateDroneAI(dt) {
+  for (const drone of drones) {
+    if (drone.seeingPlayer) drone.chase(player);
+    drone.update(dt);
+  }
 }
 
 function updateDroneDetection(dt) {
@@ -490,6 +594,7 @@ function updateNodeCooldowns(dt) {
 function updateSearchChannel(dt) {
   const isHoldingSearch = keys.has("e") || keys.has(" ");
   if (!isHoldingSearch || !activeNode || (searchTarget && searchTarget !== activeNode)) {
+    if (searchTarget && searchProgress >= 0.35) emitNoisePing(searchTarget.x, searchTarget.y);
     searchTarget = null;
     searchProgress = 0;
     return;
@@ -537,6 +642,7 @@ function resolveSearch(node) {
       break;
     case "noise":
       noiseTimer = result.amount;
+      emitNoisePing(player.x, player.y);
       break;
     case "radiation":
       player.oxygen = Math.max(0, player.oxygen - result.amount);
