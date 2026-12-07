@@ -1,1 +1,52 @@
 
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+
+:root {
+  color-scheme: dark;
+  font-family: "Space Grotesk", "Segoe UI", sans-serif;
+  background: #07131c;
+  color: #e8f0ed;
+  font-synthesis: none;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  padding: 28px;
+  background:
+    radial-gradient(ellipse at 50% 35%, rgba(19, 57, 65, .28), transparent 55%),
+    #07131c;
+}
+
+.game-shell { width: min(100%, 1080px); }
+
+.masthead, .footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: "DM Mono", Consolas, monospace;
+}
+
+.masthead { padding: 0 2px 14px; }
+.wordmark { display: flex; align-items: center; gap: 11px; color: inherit; text-decoration: none; font-size: 13px; font-weight: 500; letter-spacing: .11em; }
+.wordmark small { display: block; margin-top: 3px; color: #82979a; font-size: 9px; font-weight: 400; letter-spacing: .22em; }
+.wordmark-mark { display: grid; width: 35px; height: 35px; place-items: center; border: 1px solid #347e76; color: #86e0b0; font-size: 11px; }
+.mission-tag { color: #a4b9b5; font-size: 10px; letter-spacing: .12em; }
+.live-dot { display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: #86e0b0; box-shadow: 0 0 11px #86e0b0; }
+.game-frame { overflow: hidden; border: 1px solid #24404a; background: #0a1921; box-shadow: 0 22px 80px rgba(0, 0, 0, .35); }
+canvas { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; background: #0a1921; }
+.footer { gap: 16px; padding: 13px 2px 0; color: #b7c8c2; font-size: 9px; letter-spacing: .08em; }
+.muted { margin-left: 5px; color: #718985; }
+.footer-right { color: #718985; text-align: right; }
+
+@media (max-width: 640px) {
+  body { padding: 14px; }
+  .mission-tag { font-size: 8px; }
+  .footer { flex-wrap: wrap; font-size: 8px; }
+  .footer-right { width: 100%; text-align: left; }
+}

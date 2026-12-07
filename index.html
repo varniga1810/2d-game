@@ -1,1 +1,30 @@
-
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07131c">
+  <title>Dead Signal — Salvage Run</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="game-shell">
+    <header class="masthead">
+      <a class="wordmark" href="#" aria-label="Dead Signal home">
+        <span class="wordmark-mark" aria-hidden="true">DS</span>
+        <span>DEAD SIGNAL <small>OUTPOST 07</small></span>
+      </a>
+      <span class="mission-tag"><span class="live-dot"></span> SALVAGE OPERATION</span>
+    </header>
+    <section class="game-frame" aria-label="Dead Signal game">
+      <canvas id="gameCanvas" width="960" height="640" aria-label="Game arena"></canvas>
+    </section>
+    <footer class="footer">
+      <span>WASD / ARROWS <span class="muted">MOVE</span></span>
+      <span>E / SPACE <span class="muted">SEARCH</span></span>
+      <span class="footer-right">KEEP YOUR HEAD DOWN. KEEP YOUR O2 UP.</span>
+    </footer>
+  </main>
+  <script src="script.js"></script>
+</body>
+</html>
