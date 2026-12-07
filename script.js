@@ -30,7 +30,7 @@ const TIERS = {
 };
 const LOOT_TABLES = {
   LOW: [
-    { kind: "scrap", weight: 42, amount: 12, label: "+12 SCRAP" },
+    { kind: "scrap", weight: 42, amount: 30, label: "+30 SCRAP" },
     { kind: "oxygen", weight: 22, amount: 18, label: "+18 O2" },
     { kind: "boost", weight: 12, amount: 7, label: "SPEED BOOST" },
     { kind: "stun", weight: 10, amount: 1.5, label: "JAMMED // STUN" },
@@ -38,7 +38,7 @@ const LOOT_TABLES = {
     { kind: "radiation", weight: 5, amount: 14, label: "RADIATION // -14 O2" }
   ],
   MEDIUM: [
-    { kind: "scrap", weight: 34, amount: 22, label: "+22 SCRAP" },
+    { kind: "scrap", weight: 34, amount: 45, label: "+45 SCRAP" },
     { kind: "oxygen", weight: 20, amount: 24, label: "+24 O2" },
     { kind: "boost", weight: 12, amount: 9, label: "SPEED BOOST" },
     { kind: "stun", weight: 12, amount: 1.8, label: "JAMMED // STUN" },
@@ -46,7 +46,7 @@ const LOOT_TABLES = {
     { kind: "radiation", weight: 10, amount: 20, label: "RADIATION // -20 O2" }
   ],
   HIGH: [
-    { kind: "scrap", weight: 27, amount: 38, label: "+38 SCRAP" },
+    { kind: "scrap", weight: 27, amount: 65, label: "+65 SCRAP" },
     { kind: "oxygen", weight: 18, amount: 30, label: "+30 O2" },
     { kind: "boost", weight: 10, amount: 12, label: "SPEED BOOST" },
     { kind: "stun", weight: 15, amount: 2, label: "JAMMED // STUN" },
@@ -210,8 +210,18 @@ const nodes = [
   new SearchNode(332, 318, "MEDIUM", "B-01"),
   new SearchNode(612, 555, "MEDIUM", "B-02"),
   new SearchNode(854, 224, "HIGH", "C-01"),
-  new SearchNode(548, 88, "HIGH", "C-02")
+  new SearchNode(548, 88, "HIGH", "C-02"),
+  new SearchNode(85, 560, "LOW", "A-04"),
+  new SearchNode(350, 555, "LOW", "A-05"),
+  new SearchNode(570, 320, "MEDIUM", "B-03"),
+  new SearchNode(85, 385, "MEDIUM", "B-04"),
+  new SearchNode(80, 220, "MEDIUM", "B-05"),
+  new SearchNode(330, 220, "HIGH", "C-03"),
+  new SearchNode(590, 185, "HIGH", "C-04"),
+  new SearchNode(860, 400, "HIGH", "C-05")
 ];
+const SCRAP_QUOTA = 200;
+const extraction = { x: 910, y: 78, radius: 30, unlocked: false };
 let activeNode = null;
 let searchTarget = null;
 let searchProgress = 0;
@@ -258,12 +268,37 @@ function renderFrame() {
   drawArena();
   drawFloorHazards();
   drawNodes();
+  drawExtraction();
   drawNoisePings();
   drawDrones();
   drawNodePrompts();
   drawPlayer();
   drawHud();
   drawStateOverlay();
+}
+
+function drawExtraction() {
+  extraction.unlocked = scrap >= SCRAP_QUOTA;
+  const pulse = 0.7 + Math.sin(lastFrameTime / 190) * 0.14;
+  const color = extraction.unlocked ? "#78d6a5" : "#ec806e";
+  ctx.save();
+  ctx.translate(extraction.x, extraction.y);
+  ctx.globalAlpha = pulse;
+  ctx.fillStyle = `${color}20`;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = extraction.unlocked ? 3 : 2;
+  ctx.beginPath();
+  ctx.arc(0, 0, extraction.radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, 0, extraction.radius * 0.58, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = color;
+  ctx.font = "500 9px 'DM Mono', monospace";
+  ctx.textAlign = "center";
+  ctx.fillText(extraction.unlocked ? "EXTRACT" : `${scrap}/${SCRAP_QUOTA}`, 0, extraction.radius + 14);
+  ctx.restore();
 }
 
 function drawFloorHazards() {
@@ -506,7 +541,7 @@ function drawStateOverlay() {
   ctx.fillText(title, WIDTH / 2, 312);
   ctx.fillStyle = "#a9bfba";
   ctx.font = "16px 'Space Grotesk', sans-serif";
-  const instruction = state === gameState.START_SCREEN ? "Recover the outpost caches. Avoid the patrols." : "Press ENTER or SPACE to run it again";
+  const instruction = state === gameState.START_SCREEN ? "Collect 200 scrap, then reach extraction." : "Press ENTER or SPACE to run it again";
   ctx.fillText(instruction, WIDTH / 2, 351);
   ctx.fillStyle = "#86e0b0";
   ctx.font = "500 12px 'DM Mono', monospace";
