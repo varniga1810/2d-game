@@ -71,6 +71,33 @@ class SearchNode {
   }
 }
 
+class FloorHazard {
+  constructor(x, y, type, offset = 0) {
+    this.x = x;
+    this.y = y;
+    this.radius = 38;
+    this.type = type;
+    this.cycle = 8;
+    this.warningDuration = 2;
+    this.activeDuration = 1.4;
+    this.time = offset;
+    this.playerHitCooldown = 0;
+  }
+
+  update(dt) {
+    this.time = (this.time + dt) % this.cycle;
+    this.playerHitCooldown = Math.max(0, this.playerHitCooldown - dt);
+  }
+
+  get phase() {
+    const activeStart = this.cycle - this.activeDuration;
+    const warningStart = activeStart - this.warningDuration;
+    if (this.time >= activeStart) return "ACTIVE";
+    if (this.time >= warningStart) return "WARNING";
+    return "IDLE";
+  }
+}
+
 class PatrolDrone {
   constructor(id, waypoints, travelTime) {
     this.id = id;
@@ -170,6 +197,11 @@ const drones = [
   new PatrolDrone("S-02", [{ x: 83, y: 260 }, { x: 360, y: 260 }, { x: 360, y: 548 }, { x: 83, y: 548 }], 4.8),
   new PatrolDrone("S-03", [{ x: 604, y: 320 }, { x: 878, y: 320 }, { x: 878, y: 548 }, { x: 604, y: 548 }], 4.5)
 ];
+const floorHazards = [
+  new FloorHazard(142, 300, "RADIATION", 0.8),
+  new FloorHazard(490, 315, "STEAM", 3.1),
+  new FloorHazard(820, 515, "RADIATION", 5.2)
+];
 
 const nodes = [
   new SearchNode(80, 90, "LOW", "A-01"),
@@ -223,6 +255,7 @@ function renderFrame() {
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
   drawDroneCones();
   drawArena();
+  drawFloorHazards();
   drawNodes();
   drawNoisePings();
   drawDrones();
@@ -230,6 +263,35 @@ function renderFrame() {
   drawPlayer();
   drawHud();
   drawStateOverlay();
+}
+
+function drawFloorHazards() {
+  for (const hazard of floorHazards) {
+    const active = hazard.phase === "ACTIVE";
+    const warning = hazard.phase === "WARNING";
+    if (warning && Math.floor(hazard.time * 8) % 2 === 0) continue;
+    const color = hazard.type === "RADIATION" ? "#a5d474" : "#ec806e";
+    ctx.save();
+    ctx.translate(hazard.x, hazard.y);
+    ctx.fillStyle = active ? `${color}2b` : `${color}12`;
+    ctx.strokeStyle = active ? color : `${color}88`;
+    ctx.lineWidth = active ? 2 : 1;
+    ctx.beginPath();
+    ctx.arc(0, 0, hazard.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    if (active) {
+      ctx.globalAlpha = 0.45;
+      ctx.beginPath();
+      ctx.arc(0, 0, hazard.radius * (0.65 + Math.sin(hazard.time * 18) * 0.08), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.font = "500 8px 'DM Mono', monospace";
+    ctx.textAlign = "center";
+    ctx.fillStyle = color;
+    ctx.fillText(active ? hazard.type : warning ? "VENT WARNING" : hazard.type, 0, hazard.radius + 12);
+    ctx.restore();
+  }
 }
 
 function drawDroneCones() {
@@ -495,9 +557,30 @@ function update(dt) {
   updatePlayer(dt);
   updateDroneDetection(dt);
   updateDroneAI(dt);
+  updateFloorHazards(dt);
   activeNode = findNearbyNode();
   updateSearchChannel(dt);
   if (nodes.every((node) => node.status === "DEPLETED")) state = gameState.VICTORY;
+}
+
+function updateFloorHazards(dt) {
+  for (const hazard of floorHazards) {
+    hazard.update(dt);
+    if (hazard.phase !== "ACTIVE") continue;
+    if (Math.hypot(player.x - hazard.x, player.y - hazard.y) <= hazard.radius + player.width / 2
+      && hazard.playerHitCooldown === 0) {
+      player.oxygen = Math.max(0, player.oxygen - (hazard.type === "RADIATION" ? 14 : 8));
+      if (hazard.type === "STEAM") player.stunTimer = Math.max(player.stunTimer, 0.45);
+      hazard.playerHitCooldown = 1.2;
+      message = hazard.type === "RADIATION" ? "RADIATION BURST // -14 O2" : "STEAM VENT // -8 O2";
+      messageTimer = 1.5;
+    }
+    for (const drone of drones) {
+      if (Math.hypot(drone.x - hazard.x, drone.y - hazard.y) <= hazard.radius + 12) {
+        drone.stunTimer = Math.max(drone.stunTimer, 0.55);
+      }
+    }
+  }
 }
 
 function emitNoisePing(x, y) {
