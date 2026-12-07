@@ -416,14 +416,7 @@ function updateDroneDetection(dt) {
   let detected = false;
   for (const drone of drones) {
     const range = noiseTimer > 0 ? 250 : 190;
-    const dx = player.x - drone.x;
-    const dy = player.y - drone.y;
-    const distance = Math.hypot(dx, dy);
-    const angleToPlayer = Math.atan2(dy, dx);
-    const angleDifference = Math.atan2(Math.sin(angleToPlayer - drone.angle), Math.cos(angleToPlayer - drone.angle));
-    drone.seeingPlayer = distance <= range
-      && Math.abs(angleDifference) <= 0.48
-      && hasLineOfSight(drone, player);
+    drone.seeingPlayer = isPlayerInVisionCone(drone, player, range);
     detected = detected || drone.seeingPlayer;
   }
 
@@ -439,6 +432,15 @@ function updateDroneDetection(dt) {
   } else {
     alarmMeter = Math.max(0, alarmMeter - 24 * dt);
   }
+}
+
+function isPlayerInVisionCone(drone, target, range) {
+  const dx = target.x - drone.x;
+  const dy = target.y - drone.y;
+  if (Math.hypot(dx, dy) > range) return false;
+  const angleToTarget = Math.atan2(dy, dx);
+  const angleDifference = Math.atan2(Math.sin(angleToTarget - drone.angle), Math.cos(angleToTarget - drone.angle));
+  return Math.abs(angleDifference) <= 0.48 && hasLineOfSight(drone, target);
 }
 
 function hasLineOfSight(from, to) {
