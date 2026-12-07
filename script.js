@@ -71,6 +71,32 @@ class SearchNode {
   }
 }
 
+function drawParticles() {
+  for (const particle of particles) {
+    ctx.save();
+    ctx.globalAlpha = particle.timer / particle.lifetime;
+    ctx.fillStyle = particle.color;
+    ctx.fillRect(particle.x, particle.y, particle.size, particle.size);
+    ctx.restore();
+  }
+}
+
+function emitParticles(x, y, count, colors, speed = 64) {
+  for (let index = 0; index < count; index++) {
+    const angle = Math.random() * Math.PI * 2;
+    const velocity = speed * (0.25 + Math.random() * 0.75);
+    particles.push(new Particle(
+      x,
+      y,
+      colors[Math.floor(Math.random() * colors.length)],
+      Math.cos(angle) * velocity,
+      Math.sin(angle) * velocity,
+      0.25 + Math.random() * 0.45,
+      2 + Math.random() * 3
+    ));
+  }
+}
+
 class FloorHazard {
   constructor(x, y, type, offset = 0) {
     this.x = x;
@@ -115,6 +141,27 @@ class FloatingText {
   }
 }
 
+class Particle {
+  constructor(x, y, color, velocityX, velocityY, lifetime, size) {
+    this.x = x;
+    this.y = y;
+    this.color = color;
+    this.vx = velocityX;
+    this.vy = velocityY;
+    this.lifetime = lifetime;
+    this.timer = lifetime;
+    this.size = size;
+  }
+
+  update(dt) {
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+    this.vx *= Math.exp(-2.2 * dt);
+    this.vy *= Math.exp(-2.2 * dt);
+    this.timer = Math.max(0, this.timer - dt);
+  }
+}
+
 class PatrolDrone {
   constructor(id, waypoints, travelTime) {
     this.id = id;
@@ -133,6 +180,7 @@ class PatrolDrone {
     this.chaseTimer = 0;
     this.fromPoint = waypoints[0];
     this.stunTimer = 0;
+    this.thrusterTimer = 0;
   }
 
   update(dt) {
@@ -249,6 +297,7 @@ let noiseTimer = 0;
 let alarmMeter = 0;
 const noisePings = [];
 const floatingTexts = [];
+const particles = [];
 let extractionProgress = 0;
 let finalScore = 0;
 let endReason = "";
@@ -295,6 +344,7 @@ function renderFrame() {
   drawNoisePings();
   drawDrones();
   drawNodePrompts();
+  drawParticles();
   drawPlayer();
   drawFloatingTexts();
   drawHud();
@@ -612,6 +662,7 @@ function startNewRun() {
   player.speedBoostTimer = 0;
   player.stunTimer = 0;
   player.invulnerabilityTimer = 0;
+  player.footstepTimer = 0;
   scrap = 0;
   noiseTimer = 0;
   message = "";
@@ -619,6 +670,8 @@ function startNewRun() {
   alarmMeter = 0;
   noisePings.length = 0;
   floatingTexts.length = 0;
+  particles.length = 0;
+  particles.length = 0;
   extractionProgress = 0;
   finalScore = 0;
   endReason = "";
@@ -645,6 +698,7 @@ function startNewRun() {
     drone.investigateTimer = 0;
     drone.chaseTimer = 0;
     drone.stunTimer = 0;
+    drone.thrusterTimer = 0;
   }
   for (const hazard of floorHazards) {
     hazard.time = hazard.initialTime;
@@ -686,6 +740,10 @@ function update(dt) {
     floatingTexts[index].update(dt);
     if (floatingTexts[index].timer === 0) floatingTexts.splice(index, 1);
   }
+  for (let index = particles.length - 1; index >= 0; index--) {
+    particles[index].update(dt);
+    if (particles[index].timer === 0) particles.splice(index, 1);
+  }
   messageTimer = Math.max(0, messageTimer - dt);
   updateNodeCooldowns(dt);
   if (player.oxygen <= 0 || player.health <= 0) {
@@ -717,6 +775,7 @@ function damagePlayer(amount, reason) {
   message = `${reason} // -${amount} HP`;
   messageTimer = 1.8;
   spawnFloatingText(player.x, player.y - 20, `-${amount} HP`, "#ff7362");
+  emitParticles(player.x, player.y, 10, ["#ff7362", "#ec806e", "#f0d7c8"], 92);
   if (player.health === 0) finishRun(gameState.GAME_OVER, "HEALTH DEPLETED");
   return true;
 }
@@ -764,6 +823,17 @@ function updateDroneAI(dt) {
   for (const drone of drones) {
     if (drone.seeingPlayer) drone.chase(player);
     drone.update(dt);
+    drone.thrusterTimer -= dt;
+    if (drone.thrusterTimer <= 0) {
+      drone.thrusterTimer = 0.09;
+      emitParticles(
+        drone.x - Math.cos(drone.angle) * 13,
+        drone.y - Math.sin(drone.angle) * 13,
+        1,
+        ["#76c9bd", "#718985", "#e5bd70"],
+        18
+      );
+    }
   }
 }
 
@@ -905,6 +975,7 @@ function resolveSearch(node) {
   messageTimer = 2.5;
   const popupColor = ["radiation", "stun", "noise"].includes(result.kind) ? "#ec806e" : "#e5bd70";
   spawnFloatingText(node.x, node.y - 20, result.label, popupColor);
+  emitParticles(node.x, node.y, node.tier === "HIGH" ? 24 : 10, [node.color, "#e5bd70", "#edf4ef"], node.tier === "HIGH" ? 110 : 64);
   return result;
 }
 
@@ -946,6 +1017,11 @@ function updatePlayer(dt) {
   }
 
   const speed = Math.hypot(player.vx, player.vy);
+  player.footstepTimer = Math.max(0, (player.footstepTimer || 0) - dt);
+  if (inputLength > 0 && speed > 50 && player.footstepTimer === 0) {
+    player.footstepTimer = 0.16;
+    emitParticles(player.x - player.vx * 0.035, player.y + 13, 2, ["#77918a", "#9d927d"], 26);
+  }
   const staminaFactor = player.stamina === 0 ? 0.62 : 1;
   const speedLimit = player.maxSpeed * (player.speedBoostTimer > 0 ? 1.5 : 1) * staminaFactor;
   if (speed > speedLimit) {
