@@ -224,7 +224,7 @@ function drawHud() {
   ctx.fillText(`SCRAP  ${scrap}`, 30, 67);
   ctx.fillStyle = "#a9bfba";
   ctx.textAlign = "right";
-  ctx.fillText(`CACHES ${nodes.filter((node) => node.status !== "READY").length}/${nodes.length}`, WIDTH - 24, 34);
+  ctx.fillText(`CACHES ${nodes.filter((node) => node.status === "DEPLETED").length}/${nodes.length}`, WIDTH - 24, 34);
   ctx.textAlign = "left";
   ctx.fillStyle = "#a9bfba";
   ctx.fillText("ALERT", 270, 34);
